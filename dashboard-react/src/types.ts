@@ -64,6 +64,18 @@ export interface Recording {
   register?: Register;
 }
 
+// A target voice the user uploaded ("I'd like to sound more like this"),
+// measured with the SAME analyze() pipeline, loaded from targets.json.
+export interface TargetVoice extends Omit<Recording, "label"> {
+  name: string;
+}
+
+// App settings persisted by the local server (settings.json).
+export interface Settings {
+  active_targets: number[];
+  register_floor: number;
+}
+
 // A web reference voice (real man's / woman's clip) measured with the SAME
 // analyze() pipeline as Rachel's takes, loaded at runtime from reference.json.
 export interface ReferenceVoice {

@@ -310,6 +310,36 @@ VCTK American refs (/tmp/vctk-ref) ──(uv run + ffmpeg)──► public/refer
    take (custom viz + explanation + drills). This is the "🔍 Insights for this take"
    section and any personalized woven notes.
 
+### Standalone mode (server + built-in coach + desktop app)
+
+The app no longer *needs* an agent. Pieces:
+- **`server.py`** (FastAPI) wraps `analyze.analyze_into()`: `POST /api/recordings` and
+  `POST /api/targets` (multipart upload), PATCH/DELETE, `/api/settings` (active targets).
+  It serves the data at the same URLs the dashboard always fetched (`recordings.json`,
+  `analysis/`, `audio/`, plus `targets.json`, `targets/`) and the built dashboard.
+  `--data <dir>` (or `VOICE_GARDEN_DATA`) puts all data in one folder. Without it, the dev
+  layout (repo root + `dashboard-react/public`) is used, exactly as before.
+- **ffmpeg** is resolved by `analyze.ffmpeg_exe()`: `$VOICE_GARDEN_FFMPEG` → system →
+  the binary bundled with the `imageio-ffmpeg` package. Non-browser formats (aiff, caf, wma…)
+  get an mp3 playback copy.
+- **The coach** (`src/coach/`): `engine.ts` turns one take + history + active targets into a
+  `CoachReport` (lead finding, secondary findings, wins, trends, target gaps, practice plan,
+  flavor text seeded by take id so it's stable). Rules mirror the `analyze-voice` skill's
+  checklist. `drills.ts` is the paraphrased drill library with source links.
+  `coachMetrics.ts` holds the per-metric noise, scale, direction and words. Target voices
+  override the generic direction only for gendered cues (`directional`: pitch, F2, F3,
+  weight). Skill cues (melody, clarity) never coach "worse". `CoachPanel.tsx` renders it.
+  A hand-authored `entries/<NNN>.tsx` still renders below it (`region.insights`).
+- **UI additions:** `NewTakeModal` (MediaRecorder with browser voice processing OFF, so noise
+  suppression/AGC don't skew the spectrum; or a file upload), `TargetSection` (target cards +
+  per-metric gap rows), `TrendsSection` (progress table + charts with target lines),
+  `Resources`. Target voices also appear as lavender ◆ in `MetricModal`. Lavender `#b6a2f0`
+  = target. Never blue.
+- **Desktop:** `desktop/main.js` (Electron) spawns the server (a PyInstaller binary from
+  `voice-garden-server.spec` when packaged; `uv run server.py` in dev) on port 47615 when
+  free, and only grants the microphone permission. `build-mac-app.command` builds,
+  ad-hoc signs, and makes a dmg.
+
 ### The annotation slot system (how per-recording content persists, DRY)
 The page layout lives **once**. Personalization happens through named slots woven through
 the UI, backed by **one file per recording** at

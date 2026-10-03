@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { Recording, ReferenceVoice } from "./types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Recording, ReferenceVoice, TargetVoice } from "./types";
 import {
   PITCH_ZONES,
   LOUD_ZONES,
@@ -7,7 +7,6 @@ import {
   HNR_ZONES,
   JITTER_ZONES,
   WEIGHT_ZONES,
-  MELODY_ZONES,
   zoneOf,
   fmt,
 } from "./zones";
@@ -15,10 +14,15 @@ import { StatCard } from "./components/StatCard";
 import { MetricModal } from "./components/MetricModal";
 import { METRICS, type MetricKey } from "./metrics";
 import { ResonanceCard } from "./components/ResonanceCard";
-import { LineChart, type Point, type ChartBand } from "./components/LineChart";
 import { RecordingCard } from "./components/RecordingCard";
 import { CheatSheet } from "./components/CheatSheet";
 import { RegisterSection } from "./components/RegisterSection";
+import { NewTakeModal } from "./components/NewTakeModal";
+import { TargetSection } from "./components/TargetSection";
+import { TrendsSection } from "./components/TrendsSection";
+import { Resources } from "./components/Resources";
+import { AutoCoach } from "./coach/CoachPanel";
+import * as api from "./api";
 import {
   AnnotationsProvider,
   Note,
@@ -40,31 +44,47 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [references, setReferences] = useState<ReferenceVoice[]>([]);
+  const [targets, setTargets] = useState<TargetVoice[]>([]);
+  const [activeTargetIds, setActiveTargetIds] = useState<number[] | null>(null);
+  // is the local analysis server reachable? (false when opened as static files)
+  const [apiOk, setApiOk] = useState(false);
+  const [adding, setAdding] = useState<"take" | "target" | null>(null);
+  const [confirmDel, setConfirmDel] = useState<number | null>(null);
   // which metric's reference modal is open + the card rect it grew from
   const [modal, setModal] = useState<{ key: MetricKey; rect: DOMRect } | null>(
     null,
   );
 
+  const loadRecordings = useCallback(
+    () =>
+      fetch(`${import.meta.env.BASE_URL}recordings.json?t=${Date.now()}`)
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
+        .then((data: Recording[]) =>
+          setRecordings([...data].sort((a, b) => a.id - b.id)),
+        )
+        .catch((e) => setError(String(e))),
+    [],
+  );
+  const loadTargets = useCallback(
+    () => api.fetchList<TargetVoice>("targets.json").then((t) => setTargets(t.sort((a, b) => a.id - b.id))),
+    [],
+  );
+
   useEffect(() => {
-    fetch(`${import.meta.env.BASE_URL}recordings.json?t=${Date.now()}`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((data: Recording[]) =>
-        setRecordings([...data].sort((a, b) => a.id - b.id)),
-      )
-      .catch((e) => setError(String(e)));
-  }, []);
+    loadRecordings();
+    loadTargets();
+    api.health().then((ok) => {
+      setApiOk(ok);
+      if (ok) api.getSettings().then((s) => setActiveTargetIds(s.active_targets)).catch(() => {});
+    });
+  }, [loadRecordings, loadTargets]);
 
   // reference voices (real men/women) — degrade gracefully if missing.
   useEffect(() => {
-    fetch(`${import.meta.env.BASE_URL}reference.json?t=${Date.now()}`)
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: ReferenceVoice[]) =>
-        setReferences(Array.isArray(data) ? data : []),
-      )
-      .catch(() => setReferences([]));
+    api.fetchList<ReferenceVoice>("reference.json").then(setReferences);
   }, []);
 
   const openModal = (key: MetricKey, rect: DOMRect) => setModal({ key, rect });
@@ -76,9 +96,48 @@ export function App() {
     (selectedId != null ? R.find((r) => r.id === selectedId) : null) ?? latest;
   const pz = active ? zoneOf(PITCH_ZONES, active.pitch.mean_hz) : null;
   const isLatest = active && latest && active.id === latest.id;
+  const prevOfActive = active ? [...R].reverse().find((r) => r.id < active.id) ?? null : null;
 
-  const mk = (sel: (r: Recording) => number | null): Point[] =>
-    R.map((r) => ({ label: r.id, y: sel(r) }));
+  // without the server there are no saved settings: compare with every target
+  const activeIds = activeTargetIds ?? targets.map((t) => t.id);
+  const activeTargets = useMemo(
+    () => targets.filter((t) => activeIds.includes(t.id)),
+    [targets, activeIds],
+  );
+
+  const toggleTarget = (id: number) => {
+    const next = activeIds.includes(id) ? activeIds.filter((x) => x !== id) : [...activeIds, id];
+    setActiveTargetIds(next);
+    if (apiOk) api.putSettings({ active_targets: next }).catch(() => {});
+  };
+
+  const onAdded = (entry: Recording | TargetVoice) => {
+    const mode = adding;
+    setAdding(null);
+    if (mode === "take") {
+      loadRecordings().then(() => {
+        setSelectedId(entry.id);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    } else {
+      loadTargets();
+      api.getSettings().then((s) => setActiveTargetIds(s.active_targets)).catch(() => {});
+    }
+  };
+
+  const removeTake = (id: number) => {
+    api.deleteTake(id).then(() => {
+      setConfirmDel(null);
+      if (selectedId === id) setSelectedId(null);
+      loadRecordings();
+    });
+  };
+  const removeTarget = (id: number) => {
+    api.deleteTarget(id).then(() => {
+      setActiveTargetIds(activeIds.filter((x) => x !== id));
+      loadTargets();
+    });
+  };
 
   return (
     <div className="wrap">
@@ -93,6 +152,16 @@ export function App() {
             <span style={{ color: "#9d8ba8" }}>{active.date}</span>
           </div>
         )}
+        {apiOk && (
+          <div className="hero-actions">
+            <button className="ntm-go" onClick={() => setAdding("take")}>
+              🌱 New take
+            </button>
+            <button className="ntm-cancel" onClick={() => setAdding("target")}>
+              🎯 Add target voice
+            </button>
+          </div>
+        )}
       </header>
 
       {error && (
@@ -101,6 +170,38 @@ export function App() {
           <br />
           {error}
         </div>
+      )}
+
+      {recordings && R.length === 0 && (
+        <section className="welcome">
+          <h2>Welcome to your voice garden 🌷</h2>
+          <p>
+            Record yourself reading a short passage and Voice Garden will measure your pitch,
+            resonance, weight and phrasing, then coach you on the single most useful thing to
+            practice next. Each new take is compared with your earlier ones, and with any target
+            voice you add.
+          </p>
+          <ul>
+            <li>Use the same passage and the same mic every time so takes compare fairly.</li>
+            <li>A quiet room and 20–60 seconds of reading is plenty.</li>
+            <li>Optional: add a clip of a voice you'd like to sound more like as a target.</li>
+          </ul>
+          {apiOk ? (
+            <div className="hero-actions" style={{ justifyContent: "flex-start" }}>
+              <button className="ntm-go" onClick={() => setAdding("take")}>
+                🌱 Plant your first take
+              </button>
+              <button className="ntm-cancel" onClick={() => setAdding("target")}>
+                🎯 Add a target voice
+              </button>
+            </div>
+          ) : (
+            <p className="cap">
+              Start the Voice Garden app (or run <code>uv run server.py</code>) to record and analyze
+              takes here.
+            </p>
+          )}
+        </section>
       )}
 
       {/* recording switcher */}
@@ -271,109 +372,87 @@ export function App() {
 
           <Region id="region.afterRegister" />
 
-          {/* 🔍 Insights for this take */}
+          {/* 🔍 Coaching for this take */}
           <section>
             <h2 className="section-title">
-              <InsightIcon /> Insights for this take{" "}
+              <InsightIcon /> Coaching for this take{" "}
               <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-soft)" }}>
-                · custom analysis of what to work on next
+                · what to work on next, from your numbers and your history
               </span>
             </h2>
-            <Region
-              id="region.insights"
-              empty={
-                <div className="insight-placeholder">
-                  ✍️ no custom insight written for take #{active.id} yet.
-                  <br />
-                  ask Claude to "analyze this recording" — it'll design one right
-                  here.
-                </div>
-              }
-            />
+            <AutoCoach history={R} targets={activeTargets} />
+            <Region id="region.insights" />
           </section>
 
           <Region id="region.bottom" />
         </AnnotationsProvider>
       )}
 
+      {/* 🎯 Target voices */}
+      {(R.length > 0 || targets.length > 0) && (
+        <section>
+          <h2 className="section-title">
+            <span aria-hidden>🎯</span> Toward your target voice{" "}
+            <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-soft)" }}>
+              · which way to move, metric by metric
+            </span>
+          </h2>
+          <TargetSection
+            targets={targets}
+            activeIds={activeIds}
+            onToggle={toggleTarget}
+            onAdd={() => setAdding("target")}
+            onDelete={removeTarget}
+            recording={active}
+            prev={prevOfActive}
+            canEdit={apiOk}
+          />
+        </section>
+      )}
+
       {/* 📈 Trends over time (across all recordings) */}
-      <section>
-        <h2 className="section-title">
-          <TrendsIcon /> Trends over time
-        </h2>
-        <div className="chart-grid">
-          {R.length < 2 && (
-            <p className="cap" style={{ gridColumn: "1/-1", margin: "0 0 4px" }}>
-              add another recording to watch the lines grow 🌱
-            </p>
-          )}
-          <ChartCard
-            h="Pitch (avg)"
-            cap="pink band = feminine zone (165 Hz+)"
-            color="#e07ab0"
-            data={mk((r) => r.pitch.mean_hz)}
-            band={[165, 260]}
-            bandColor="#ffb6d5"
-          />
-          <ChartCard
-            h="In-register melody"
-            cap="true expressiveness, crashes removed (st)"
-            color="#9b7ad0"
-            data={mk((r) => r.register?.in_register_semitones_sd ?? null)}
-            bands={MELODY_ZONES}
-          />
-          <ChartCard
-            h="Phrase endings landed"
-            cap="% of phrases that stayed in register"
-            color="#5fb89a"
-            data={mk((r) => r.register?.phrases_landed_pct ?? null)}
-            band={[80, 100]}
-            bandColor="#b8ecd8"
-          />
-          <ChartCard
-            h="Resonance (F2)"
-            cap="brightness / vocal-tract size cue"
-            color="#d99a4e"
-            data={mk((r) => r.formants.f2_hz)}
-            band={[1850, 2400]}
-            bandColor="#c9b6ff"
-          />
-          <ChartCard
-            h="Weight"
-            cap="spectral tilt · lower = lighter / more feminine"
-            color="#cf7fb0"
-            data={mk((r) => r.weight?.h1a3c_db ?? null)}
-            bands={WEIGHT_ZONES}
-          />
-        </div>
-      </section>
+      {R.length > 0 && (
+        <section>
+          <h2 className="section-title">
+            <TrendsIcon /> Trends over time
+          </h2>
+          <TrendsSection recordings={R} targets={activeTargets} />
+        </section>
+      )}
 
       {/* 📖 All recordings */}
-      <section>
-        <h2 className="section-title">
-          <CardsIcon /> All recordings
-        </h2>
-        <div className="rec-grid">
-          {R.length === 0 ? (
-            <div className="empty">
-              no recordings yet 🌸
-              <br />
-              run the analyzer to plant your first one!
-            </div>
-          ) : (
-            [...R].reverse().map((r) => (
+      {R.length > 0 && (
+        <section>
+          <h2 className="section-title">
+            <CardsIcon /> All recordings
+          </h2>
+          <div className="rec-grid">
+            {[...R].reverse().map((r) => (
               <div
                 key={r.id}
                 onClick={() => setSelectedId(r.id)}
-                style={{ cursor: "pointer" }}
+                style={{ cursor: "pointer", position: "relative" }}
                 title="click to view this take above"
               >
                 <RecordingCard r={r} />
+                {apiOk && (
+                  <div className="rec-del" onClick={(e) => e.stopPropagation()}>
+                    {confirmDel === r.id ? (
+                      <>
+                        delete take #{r.id}?{" "}
+                        <button onClick={() => removeTake(r.id)}>yes, delete</button>
+                        <button onClick={() => setConfirmDel(null)}>keep</button>
+                      </>
+                    ) : (
+                      <button onClick={() => setConfirmDel(r.id)}>remove</button>
+                    )}
+                  </div>
+                )}
               </div>
-            ))
-          )}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 💡 Cheat sheet */}
       <section>
@@ -381,6 +460,13 @@ export function App() {
           <BulbIcon /> What do these mean?
         </h2>
         <CheatSheet />
+      </section>
+
+      <section>
+        <h2 className="section-title">
+          <span aria-hidden>📚</span> Learn more
+        </h2>
+        <Resources />
       </section>
 
       <footer>
@@ -393,37 +479,21 @@ export function App() {
           metric={METRICS[modal.key]}
           recordings={R}
           references={references}
+          targets={activeTargets}
           activeId={active?.id ?? null}
           origin={modal.rect}
           onClose={() => setModal(null)}
         />
       )}
-    </div>
-  );
-}
 
-interface ChartCardProps {
-  h: string;
-  cap: string;
-  color: string;
-  data: Point[];
-  band?: [number, number];
-  bandColor?: string;
-  bands?: ChartBand[];
-}
-
-function ChartCard({ h, cap, color, data, band, bandColor, bands }: ChartCardProps) {
-  return (
-    <div className="chart-card">
-      <h3>{h}</h3>
-      <p className="cap">{cap}</p>
-      <LineChart
-        points={data}
-        color={color}
-        band={band}
-        bandColor={bandColor}
-        bands={bands}
-      />
+      {adding && (
+        <NewTakeModal
+          mode={adding}
+          onClose={() => setAdding(null)}
+          onDone={onAdded}
+          suggestedLabel={adding === "take" ? latest?.label : undefined}
+        />
+      )}
     </div>
   );
 }

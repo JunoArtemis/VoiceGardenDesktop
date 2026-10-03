@@ -1,6 +1,8 @@
 export interface Point {
   label: number;
   y: number | null | undefined;
+  /** extra tooltip text (e.g. date + take label) */
+  title?: string;
 }
 
 // A shaded horizontal zone band (e.g. light/medium/heavy on the weight chart).
@@ -16,11 +18,21 @@ interface Props {
   band?: [number, number];
   bandColor?: string;
   bands?: ChartBand[]; // multi-zone background (matches the stat-card zone colors)
+  target?: number | null; // dashed line at the target voice's value
+  targetColor?: string;
 }
 
 // tiny SVG line chart — faithful port of the vanilla dashboard's lineChart(),
 // plus optional multi-zone shaded backgrounds.
-export function LineChart({ points, color = "#b06a96", band, bandColor, bands }: Props) {
+export function LineChart({
+  points,
+  color = "#b06a96",
+  band,
+  bandColor,
+  bands,
+  target = null,
+  targetColor = "#9b7ad0",
+}: Props) {
   const W = 300;
   const H = 130;
   const pad = { l: 34, r: 12, t: 12, b: 24 };
@@ -34,6 +46,10 @@ export function LineChart({ points, color = "#b06a96", band, bandColor, bands }:
   if (band) {
     min = Math.min(min, band[0]);
     max = Math.max(max, band[1]);
+  }
+  if (target !== null && target !== undefined) {
+    min = Math.min(min, target);
+    max = Math.max(max, target);
   }
   if (bands && bands.length) {
     for (const b of bands) {
@@ -55,7 +71,7 @@ export function LineChart({ points, color = "#b06a96", band, bandColor, bands }:
 
   const valid = points
     .map((p, i) => ({ i, ...p }))
-    .filter((p): p is { i: number; label: number; y: number } => p.y !== null && p.y !== undefined);
+    .filter((p): p is { i: number; label: number; y: number; title?: string } => p.y !== null && p.y !== undefined);
   const path = valid
     .map((p, k) => `${k ? "L" : "M"}${x(p.i).toFixed(1)},${y(p.y).toFixed(1)}`)
     .join(" ");
@@ -97,6 +113,22 @@ export function LineChart({ points, color = "#b06a96", band, bandColor, bands }:
           {Math.round(v)}
         </text>
       ))}
+      {target !== null && target !== undefined && (
+        <g>
+          <line
+            x1={pad.l}
+            x2={W - pad.r}
+            y1={y(target)}
+            y2={y(target)}
+            stroke={targetColor}
+            strokeWidth="1.5"
+            strokeDasharray="5 4"
+          />
+          <text x={W - pad.r} y={y(target) - 4} fontSize="9" fill={targetColor} textAnchor="end">
+            target {Math.round(target * 10) / 10}
+          </text>
+        </g>
+      )}
       <path
         d={path}
         fill="none"
@@ -117,10 +149,12 @@ export function LineChart({ points, color = "#b06a96", band, bandColor, bands }:
         >
           <title>
             #{p.label}: {p.y}
+            {p.title ? ` · ${p.title}` : ""}
           </title>
         </circle>
       ))}
-      {points.map((p, i) => (
+      {points.map((p, i) =>
+        n > 8 && i % Math.ceil(n / 8) !== 0 && i !== n - 1 ? null : (
         <text
           key={i}
           x={x(i).toFixed(1)}
@@ -131,7 +165,8 @@ export function LineChart({ points, color = "#b06a96", band, bandColor, bands }:
         >
           #{p.label}
         </text>
-      ))}
+        ),
+      )}
     </svg>
   );
 }

@@ -27,3 +27,15 @@ voice-garden-starter.zip
 
 # reference-build audio cache (regenerate via scripts/build_reference_set.py)
 .refcache/
+
+# standalone app: user data written by server.py in the dev layout
+dashboard-react/public/targets/
+dashboard-react/public/targets.json
+dashboard-react/public/settings.json
+
+# desktop build output
+desktop/node_modules/
+desktop/dist/
+build/pyinstaller/
+build/pyinstaller-work/
+!desktop/build/

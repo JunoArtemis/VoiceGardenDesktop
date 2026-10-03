@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import shutil
 import statistics
 import subprocess
@@ -37,13 +38,28 @@ import parselmouth
 from parselmouth.praat import call
 
 ROOT = Path(__file__).resolve().parent
-RECORDINGS_JSON = ROOT / "recordings.json"  # source of truth
 
-# The React dashboard (dashboard-react) reads these at runtime from public/.
-APP_PUBLIC = ROOT / "dashboard-react" / "public"
+# Where data lives.
+#   * Default (repo / CLI / `npm run dev`): recordings.json at the repo root is
+#     the source of truth, mirrored into dashboard-react/public/ where Vite serves
+#     it alongside public/audio + public/analysis.
+#   * VOICE_GARDEN_DATA=<dir> (the desktop app / server): everything lives in that
+#     one writable folder (recordings.json, audio/, analysis/, targets…) and the
+#     server serves it at the same URLs the dashboard already fetches.
+_DATA_ENV = os.environ.get("VOICE_GARDEN_DATA")
+if _DATA_ENV:
+    APP_PUBLIC = Path(_DATA_ENV).expanduser()
+    RECORDINGS_JSON = APP_PUBLIC / "recordings.json"
+else:
+    APP_PUBLIC = ROOT / "dashboard-react" / "public"
+    RECORDINGS_JSON = ROOT / "recordings.json"  # source of truth
 PUBLIC_RECORDINGS_JSON = APP_PUBLIC / "recordings.json"
 AUDIO_DIR = APP_PUBLIC / "audio"
 ANALYSIS_DIR = APP_PUBLIC / "analysis"
+
+# Formats the dashboard can play back as-is. Anything else (aiff, caf, wma, amr,
+# video containers…) is still analyzable via ffmpeg, but gets an .mp3 playback copy.
+PLAYABLE_EXTS = {".mp3", ".wav", ".m4a", ".mp4", ".aac", ".ogg", ".oga", ".opus", ".webm", ".flac"}
 
 # Pitch search range (Hz). Wide enough for a feminizing voice without octave errors.
 PITCH_FLOOR = 75.0
@@ -77,15 +93,67 @@ def sd(values: list[float]) -> float | None:
     return statistics.stdev(values) if len(values) >= 2 else None
 
 
+def ffmpeg_exe() -> str:
+    """Locate ffmpeg: $VOICE_GARDEN_FFMPEG, then the system one, then the copy
+    bundled with the `imageio-ffmpeg` package (so the desktop app needs no
+    separate install)."""
+    env = os.environ.get("VOICE_GARDEN_FFMPEG")
+    if env:
+        return env
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception as exc:  # pragma: no cover - depends on the machine
+        raise RuntimeError(
+            "ffmpeg not found — install it (brew install ffmpeg) or `uv sync`"
+        ) from exc
+
+
 def to_wav_mono(src: Path) -> Path:
     """Convert any audio file to a temp mono WAV for analysis via ffmpeg."""
     tmp = Path(tempfile.mkdtemp()) / "analysis.wav"
+    proc = subprocess.run(
+        [ffmpeg_exe(), "-y", "-i", str(src), "-vn", "-ac", "1", "-ar", "44100", str(tmp)],
+        capture_output=True,
+        check=False,  # inspected below so we can return a friendly message
+    )
+    if proc.returncode != 0 or not tmp.exists():
+        tail = proc.stderr.decode(errors="replace").strip().splitlines()[-1:] or ["?"]
+        raise ValueError(f"Couldn't decode {src.name} as audio ({tail[0]})")
+    return tmp
+
+
+def make_playback_copy(src: Path, dest_stem: Path) -> Path:
+    """Copy `src` next to `dest_stem` for in-app playback, transcoding to mp3
+    when the browser can't play the original container. Returns the new path."""
+    ext = src.suffix.lower()
+    if ext in PLAYABLE_EXTS:
+        dest = dest_stem.with_suffix(ext)
+        shutil.copy2(src, dest)
+        return dest
+    dest = dest_stem.with_suffix(".mp3")
     subprocess.run(
-        ["ffmpeg", "-y", "-i", str(src), "-ac", "1", "-ar", "44100", str(tmp)],
+        [ffmpeg_exe(), "-y", "-i", str(src), "-vn", "-ac", "1", "-b:a", "128k", str(dest)],
         check=True,
         capture_output=True,
     )
-    return tmp
+    return dest
+
+
+def load_sound(src: Path) -> parselmouth.Sound:
+    """Decode any supported audio file into a mono parselmouth Sound."""
+    wav = to_wav_mono(src)
+    try:
+        sound = parselmouth.Sound(str(wav))
+    finally:
+        shutil.rmtree(wav.parent, ignore_errors=True)
+    if sound.get_total_duration() < 1.0:
+        raise ValueError("That clip is shorter than a second — record a sentence or two.")
+    return sound
 
 
 def _iseli_correction(f_harmonic: float, f_formant: float, bw_formant: float,
@@ -530,6 +598,40 @@ def analyze_register(sound: parselmouth.Sound, floor: float) -> tuple[dict, dict
     return detail, headline
 
 
+def analyze_into(
+    src: Path,
+    *,
+    rec_id: int,
+    audio_dir: Path,
+    analysis_dir: Path,
+    url_prefix: str = "",
+    floor: float = DEFAULT_REGISTER_FLOOR,
+) -> dict:
+    """Analyze `src` and store its playback copy + detail JSON.
+
+    Returns a partial entry (id, source_file, audio, detail, metrics, register);
+    the caller adds label/note/date (or a target's name) and persists the list.
+    `url_prefix` is prepended to the audio/detail URLs (e.g. "targets/").
+    Used by the CLI below and by server.py for both takes and target voices.
+    """
+    sound = load_sound(src)
+    metrics = analyze(sound)
+    detail, register = analyze_register(sound, floor)
+
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    analysis_dir.mkdir(parents=True, exist_ok=True)
+    playback = make_playback_copy(src, audio_dir / f"{rec_id:03d}")
+    (analysis_dir / f"{rec_id}.json").write_text(json.dumps(detail))
+    return {
+        "id": rec_id,
+        "source_file": src.name,
+        "audio": f"{url_prefix}audio/{playback.name}",
+        "detail": f"{url_prefix}analysis/{rec_id}.json",
+        **metrics,
+        "register": register,
+    }
+
+
 def load_recordings() -> list[dict]:
     if RECORDINGS_JSON.exists():
         return json.loads(RECORDINGS_JSON.read_text())
@@ -555,8 +657,7 @@ def backfill() -> None:
         if not src.exists():
             print(f"⚠️  #{entry['id']}: audio not found ({src}) — skipped")
             continue
-        wav = to_wav_mono(src) if src.suffix.lower() != ".wav" else src
-        sound = parselmouth.Sound(str(wav))
+        sound = load_sound(src)
         floor = entry.get("register", {}).get("floor_hz", DEFAULT_REGISTER_FLOOR)
         entry.update(analyze(sound))
         detail, register = analyze_register(sound, floor)
@@ -612,32 +713,21 @@ def main() -> None:
     else:
         rec_id = (max((r["id"] for r in recordings), default=0)) + 1
 
-    needs_convert = src.suffix.lower() != ".wav"
-    wav_path = to_wav_mono(src) if needs_convert else src
     print(f"🎧 Analyzing entry #{rec_id}: {src.name} ...")
-    sound = parselmouth.Sound(str(wav_path))
-    metrics = analyze(sound)
-    detail, register = analyze_register(sound, args.register_floor)
-
-    playback_name = f"{rec_id:03d}{src.suffix.lower()}"
-    shutil.copy2(src, AUDIO_DIR / playback_name)
-    (ANALYSIS_DIR / f"{rec_id}.json").write_text(json.dumps(detail))
-
-    entry = {
-        "id": rec_id,
+    entry = analyze_into(
+        src, rec_id=rec_id, audio_dir=AUDIO_DIR, analysis_dir=ANALYSIS_DIR,
+        url_prefix="", floor=args.register_floor,
+    )
+    entry.update({
         "label": args.label,
         "note": args.note,
         "date": args.date or datetime.now().strftime("%Y-%m-%d"),
-        "source_file": src.name,
-        "audio": f"audio/{playback_name}",
-        "detail": f"analysis/{rec_id}.json",
-        **metrics,
-        "register": register,
-    }
+    })
     recordings.append(entry)
     recordings.sort(key=lambda r: r["id"])
     save_recordings(recordings)
 
+    metrics, register = entry, entry["register"]
     p, f = metrics["pitch"], metrics["formants"]
     print(
         f"✅ Done!  pitch ~{p['mean_hz']} Hz, F1/F2/F3 = "

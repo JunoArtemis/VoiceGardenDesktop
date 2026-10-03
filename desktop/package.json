@@ -1,0 +1,66 @@
+{
+  "name": "voice-garden-desktop",
+  "productName": "Voice Garden",
+  "version": "0.2.0",
+  "description": "Voice Garden — a cozy, offline voice-training tracker",
+  "main": "main.js",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^44.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "garden.voice.desktop",
+    "productName": "Voice Garden",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "loading.html",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../build/pyinstaller/voice-garden-server",
+        "to": "server"
+      },
+      {
+        "from": "../dashboard-react/dist",
+        "to": "web"
+      }
+    ],
+    "asar": true,
+    "mac": {
+      "target": [
+        "dir"
+      ],
+      "category": "public.app-category.education",
+      "icon": "build/icon.png",
+      "identity": null,
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Voice Garden records your practice takes so it can analyze your voice. Audio never leaves this computer."
+      }
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.png",
+      "category": "Education"
+    },
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.png"
+    }
+  }
+}

@@ -16,6 +16,21 @@ Open your coding agent of choice and ask it to read CLAUDE.md. It will give you 
 
 If you don't know what a coding agent is or how to do this, DM me. I will see about packaging it for you in an easier format, but it will be less useful as I will have to remove the AI features.
 
+## Standalone desktop app (no coding agent needed)
+
+*(Added in this fork; written with AI assistance.)*
+
+The app can also run fully offline as a desktop app:
+
+- **Record or upload takes in the app** (🌱 New take). mp3, m4a/Voice Memos, wav, flac, ogg, opus, webm, aac, aiff and more are decoded by a bundled ffmpeg.
+- **Built-in coach.** A rules engine (`dashboard-react/src/coach/`) reads each take and your history, then picks the most important thing to work on. It explains why, suggests drills from community resources (linked in the app), tracks what improved, and builds a short practice plan. Hand-written `entries/<NNN>.tsx` annotations still show up below the coach.
+- **Target voices** (🎯). Upload clips of voices you'd like to move toward. They're measured the same way as your takes, and each take shows which direction to move (brighter, lighter, higher or lower) and whether you got closer.
+- **Trends**: progress table (first / best / latest / target), practice stats and charts with target lines.
+
+**macOS:** double-click `build-mac-app.command` to build `Voice Garden.app` (and a `.dmg`). Or double-click `start-voice-garden.command` to run it in your browser without building. Both keep data in `~/Library/Application Support/Voice Garden/data`.
+
+**Developers:** `uv run server.py` (API + built dashboard on :8765), `cd dashboard-react && npm run dev` (hot reload, proxies `/api`), `cd desktop && npm start` (Electron in dev mode). See the GPL note below: the packaged app bundles Praat/parselmouth and ffmpeg.
+
 ## License
 
 All code and content I wrote — `analyze.py`, the React dashboard, the Claude Code skill, and the docs — is licensed under the **MIT License** (see `LICENSE`).

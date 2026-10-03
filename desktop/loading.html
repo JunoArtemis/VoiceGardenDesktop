@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Voice Garden</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        background: linear-gradient(135deg, #ffe4f1, #efe6ff);
+        font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+        color: #b06a96;
+      }
+      .box {
+        text-align: center;
+      }
+      .tulip {
+        font-size: 56px;
+        animation: bob 1.6s ease-in-out infinite;
+      }
+      h1 {
+        margin: 8px 0 4px;
+        font-size: 28px;
+      }
+      p {
+        margin: 0;
+        color: #9d8ba8;
+        font-size: 14px;
+      }
+      @keyframes bob {
+        50% {
+          transform: translateY(-6px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <div class="tulip">🌷</div>
+      <h1>Voice Garden</h1>
+      <p>waking up the garden…</p>
+    </div>
+  </body>
+</html>

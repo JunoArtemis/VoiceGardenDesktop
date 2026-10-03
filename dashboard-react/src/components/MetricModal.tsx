@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FiVolume2 } from "react-icons/fi";
-import type { Recording, ReferenceVoice } from "../types";
+import type { Recording, ReferenceVoice, TargetVoice } from "../types";
 import type { MetricDef } from "../metrics";
 import { MASC, FEM, fmt } from "../zones";
 import { WaveformPlayer } from "./WaveformPlayer";
@@ -9,6 +9,8 @@ interface Props {
   metric: MetricDef;
   recordings: Recording[];
   references: ReferenceVoice[];
+  // the user's active target voices (shown as lavender diamonds on every metric)
+  targets?: TargetVoice[];
   activeId: number | null;
   // bounding rect of the card that was clicked, for the open animation origin
   origin: DOMRect | null;
@@ -19,7 +21,7 @@ interface Tick {
   v: number;
   pct: number; // true position on the scale (%) — never moves
   label: string;
-  kind: "take" | "fem" | "masc";
+  kind: "take" | "fem" | "masc" | "target";
   active: boolean;
   lane: number; // vertical row for stacked take/ref markers
   key: string; // unique id for playback selection
@@ -71,6 +73,7 @@ export function MetricModal({
   metric,
   recordings,
   references,
+  targets = [],
   activeId,
   origin,
   onClose,
@@ -117,13 +120,17 @@ export function MetricModal({
         if (v != null && isFinite(v)) vals.push(v);
       }
     }
+    for (const t of targets) {
+      const v = metric.take(t as unknown as Recording);
+      if (v != null && isFinite(v)) vals.push(v);
+    }
     for (const v of vals) {
       lo = Math.min(lo, v);
       hi = Math.max(hi, v);
     }
     const pad = (hi - lo) * 0.06 || 1;
     return { lo: lo - pad, hi: hi + pad };
-  }, [metric, recordings, references]);
+  }, [metric, recordings, references, targets]);
 
   const span = hi - lo || 1;
   const toPct = (v: number) => clampPct(((v - lo) / span) * 100);
@@ -167,6 +174,25 @@ export function MetricModal({
         })
         .filter(Boolean) as Tick[])
     : [];
+
+  const targetTicks: Tick[] = targets
+    .map((t) => {
+      const v = metric.take(t as unknown as Recording);
+      if (v == null || !isFinite(v)) return null;
+      return {
+        v,
+        pct: toPct(v),
+        label: t.name,
+        kind: "target" as const,
+        active: false,
+        lane: 0,
+        key: `tgt-${t.id}`,
+        audio: t.audio ?? undefined,
+        playTitle: `target — ${t.name}`,
+        downloadName: t.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase(),
+      };
+    })
+    .filter(Boolean) as Tick[];
 
   // Each take = a dot + label pair sitting at the take's TRUE horizontal value.
   // When two are too close, the later one is bumped UP a lane (vertical offset)
@@ -323,6 +349,26 @@ export function MetricModal({
             </div>
           )}
 
+          {targetTicks.length > 0 && (
+            <div className="mm-row mm-row-tgt">
+              {targetTicks.map((t) => (
+                <div
+                  key={t.key}
+                  className={`mm-tgt${t.audio ? " is-clickable" : ""}${selected?.key === t.key ? " is-playing" : ""}`}
+                  style={{ left: `${t.pct}%` }}
+                  onClick={t.audio ? () => play(t) : undefined}
+                  role={t.audio ? "button" : undefined}
+                  tabIndex={t.audio ? 0 : undefined}
+                  title={`🎯 ${t.label} · ${fmt(Math.round(t.v * 10) / 10)}${metric.unit}${t.audio ? " · 🔊 click to hear it" : ""}`}
+                  aria-label={`Target voice ${t.label}`}
+                >
+                  <span className="mm-tgt-mark" />
+                  <span className="mm-tgt-label">{t.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="mm-axis">
             <span>
               {Math.round(lo)}
@@ -368,6 +414,11 @@ export function MetricModal({
           <span>
             <i className="mm-key mm-key-take" /> your takes
           </span>
+          {targetTicks.length > 0 && (
+            <span>
+              <i className="mm-key mm-key-tgt" /> your target
+            </span>
+          )}
           {metric.showRefs ? (
             <>
               <span>
