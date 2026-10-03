@@ -1,7 +1,7 @@
 {
   "name": "voice-garden-desktop",
   "productName": "Voice Garden",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Voice Garden — a cozy, offline voice-training tracker",
   "main": "main.js",
   "license": "GPL-3.0-or-later",

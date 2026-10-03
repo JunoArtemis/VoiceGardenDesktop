@@ -43,6 +43,20 @@ export function RecordingCard({ r }: { r: Recording }) {
         </div>
       </div>
       {r.note && <div className="note">📝 {r.note}</div>}
+      {(r.passage_name || r.original) && (
+        <div className="rec-meta">
+          {r.passage_name && <span>📖 {r.passage_name}</span>}
+          {r.original && (
+            <a
+              href={`${import.meta.env.BASE_URL}${r.original}`}
+              download={`voice-take-${r.id}-original${r.original.slice(r.original.lastIndexOf("."))}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              ⬇ original file ({r.original.slice(r.original.lastIndexOf(".") + 1)})
+            </a>
+          )}
+        </div>
+      )}
       {r.audio && (
         <WaveformPlayer
           src={r.audio}

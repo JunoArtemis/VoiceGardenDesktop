@@ -1,7 +1,7 @@
 // Thin client for the local Voice Garden server (server.py). When the app runs
 // as plain static files (no server), `health()` fails and the UI hides the
 // "add a take" features instead of breaking.
-import type { Recording, Settings, TargetVoice } from "./types";
+import type { Passage, Recording, Settings, TargetVoice } from "./types";
 
 const base = () => `${import.meta.env.BASE_URL}api`;
 
@@ -28,11 +28,21 @@ export async function health(): Promise<boolean> {
   }
 }
 
-export function uploadTake(file: Blob, filename: string, label: string, note: string): Promise<Recording> {
+export function uploadTake(
+  file: Blob,
+  filename: string,
+  label: string,
+  note: string,
+  passage?: Passage | null,
+): Promise<Recording> {
   const fd = new FormData();
   fd.append("file", file, filename);
   fd.append("label", label);
   fd.append("note", note);
+  if (passage) {
+    fd.append("passage_id", String(passage.id));
+    fd.append("passage_name", passage.name);
+  }
   return fetch(`${base()}/recordings`, { method: "POST", body: fd }).then((r) => json<Recording>(r));
 }
 
@@ -77,3 +87,73 @@ export async function fetchList<T>(file: string): Promise<T[]> {
     return [];
   }
 }
+
+// ---------------------------------------------------------- reading passages
+export interface PassageList {
+  passages: Passage[];
+  default_id: number | null;
+}
+const sendJson = (method: string, url: string, body?: unknown) =>
+  fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+export const getPassages = () =>
+  fetch(`${base()}/passages`, { cache: "no-store" }).then((r) => json<PassageList>(r));
+export const addPassage = (p: { name: string; text: string; make_default?: boolean }) =>
+  sendJson("POST", `${base()}/passages`, p).then((r) => json<PassageList>(r));
+export const editPassage = (id: number, p: { name?: string; text?: string; make_default?: boolean }) =>
+  sendJson("PUT", `${base()}/passages/${id}`, p).then((r) => json<PassageList>(r));
+export const deletePassage = (id: number) =>
+  sendJson("DELETE", `${base()}/passages/${id}`).then((r) => json<PassageList>(r));
+
+// ----------------------------------------------- export / import / backups
+export const exportUrl = () => `${base()}/export`;
+export const backupUrl = (name: string) => `${base()}/backups/${encodeURIComponent(name)}`;
+
+export interface ImportResult {
+  mode: "merge" | "replace";
+  added_recordings: number;
+  added_targets: number;
+  skipped: number;
+  backup: string | null;
+}
+export function importData(file: File, mode: "merge" | "replace"): Promise<ImportResult> {
+  const fd = new FormData();
+  fd.append("file", file, file.name);
+  fd.append("mode", mode);
+  return fetch(`${base()}/import`, { method: "POST", body: fd }).then((r) => json<ImportResult>(r));
+}
+
+export interface BackupInfo {
+  name: string;
+  bytes: number;
+  created: string;
+  auto: boolean;
+}
+export const listBackups = () =>
+  fetch(`${base()}/backups`, { cache: "no-store" }).then((r) => json<{ dir: string; backups: BackupInfo[] }>(r));
+export const backupNow = () => sendJson("POST", `${base()}/backups`).then((r) => json<{ name: string }>(r));
+export const restoreBackup = (name: string) =>
+  sendJson("POST", `${base()}/backups/${encodeURIComponent(name)}/restore`).then((r) => json<ImportResult>(r));
+
+export interface TrashItem {
+  name: string;
+  kind: "take" | "target";
+  label: string;
+  date: string;
+  id: number;
+}
+export const listTrash = () => fetch(`${base()}/trash`, { cache: "no-store" }).then((r) => json<TrashItem[]>(r));
+export const restoreTrash = (name: string) =>
+  sendJson("POST", `${base()}/trash/${encodeURIComponent(name)}/restore`).then((r) => json<unknown>(r));
+
+export interface Health {
+  ok: boolean;
+  data_dir: string;
+  backups_dir: string;
+  app_version: string;
+}
+export const getHealth = () => fetch(`${base()}/health`, { cache: "no-store" }).then((r) => json<Health>(r));

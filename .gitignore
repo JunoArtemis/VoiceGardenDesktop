@@ -32,6 +32,11 @@ voice-garden-starter.zip
 dashboard-react/public/targets/
 dashboard-react/public/targets.json
 dashboard-react/public/settings.json
+dashboard-react/public/passages.json
+dashboard-react/public/data_version.json
+dashboard-react/public/originals/
+dashboard-react/public/.trash/
+backups/
 
 # desktop build output
 desktop/node_modules/

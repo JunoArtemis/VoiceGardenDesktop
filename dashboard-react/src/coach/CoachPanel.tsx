@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { Recording, TargetVoice } from "../types";
+import { byChrono, chronoKey, type Recording, type TargetVoice } from "../types";
 import { useAnnotations } from "../annotations/AnnotationsProvider";
 import { InsightCard, PhraseEndingStrip, StatCompare } from "../annotations/lib";
 import { RichText } from "../components/RichText";
@@ -22,7 +22,11 @@ export function AutoCoach({
     [recording, detail, history, targets],
   );
   const prev = useMemo(
-    () => [...history].filter((h) => h.id < recording.id).sort((a, b) => b.id - a.id)[0] ?? null,
+    () =>
+      [...history]
+        .filter((h) => h.id !== recording.id && chronoKey(h) < chronoKey(recording))
+        .sort(byChrono)
+        .pop() ?? null,
     [history, recording.id],
   );
   const planMinutes = report.plan.reduce((s, p) => s + p.minutes, 0);

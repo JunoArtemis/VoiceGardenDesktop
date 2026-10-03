@@ -10,7 +10,7 @@
 //
 // To add a rule: write a function returning a Finding (or null), add it to
 // RULES, and point its `drills` at ids in drills.ts.
-import type { Recording, RecordingDetail, TargetVoice } from "../types";
+import { byChrono, chronoKey, type Recording, type RecordingDetail, type TargetVoice } from "../types";
 import {
   F2_ZONES,
   F3_ZONES,
@@ -426,7 +426,7 @@ const RULES: Rule[] = [
 // ------------------------------------------------------------- the engine ---
 export function buildReport({ recording: r, detail, history, targets }: CoachInput): CoachReport {
   const seed = r.id * 7 + 3;
-  const prior = history.filter((h) => h.id < r.id).sort((a, b) => a.id - b.id);
+  const prior = history.filter((h) => h.id !== r.id && chronoKey(h) < chronoKey(r)).sort(byChrono);
   const prev = prior.length ? prior[prior.length - 1] : null;
   const first = prior.length ? prior[0] : null;
   const isFirst = prior.length === 0;
@@ -619,6 +619,10 @@ export function buildReport({ recording: r, detail, history, targets }: CoachInp
     ? "This is your first take — your baseline 🌱 Everything from here gets measured against it."
     : `Take ${prior.length + 1} · ${spanDays > 0 ? `${spanDays} day${spanDays === 1 ? "" : "s"} since your first take` : "same day as your first take"}${
         targets.length ? ` · comparing with ${targets.length === 1 ? `“${targets[0].name}”` : `${targets.length} target voices`}` : ""
+      }${
+        prev && (prev.passage_name || r.passage_name) && prev.passage_name !== r.passage_name
+          ? ` · note: a different reading passage than last take, so take small changes with a grain of salt`
+          : ""
       }`;
 
   return {

@@ -335,6 +335,18 @@ The app no longer *needs* an agent. Pieces:
   per-metric gap rows), `TrendsSection` (progress table + charts with target lines),
   `Resources`. Target voices also appear as lavender ◆ in `MetricModal`. Lavender `#b6a2f0`
   = target. Never blue.
+- **Data safety (`datastore.py`):** all user data is in ONE folder (whitelist: the
+  `recordings/targets/settings/passages.json` files + `audio/ analysis/ originals/ targets/`).
+  `data_version.json` holds the data format (`DATA_FORMAT`) plus the last app version. Put
+  future schema migrations in `DataStore.startup()`, and never break reading older data. A
+  backup zip (`backups/auto-…`) is written when the app version changes and before every
+  import or restore. Deletes move files to `.trash/` (restorable). Export/import is a zip
+  with `manifest.json`; merge de-duplicates by audio SHA-1 and renumbers ids. **Takes are
+  ordered chronologically** (`byChrono`: date → created_at → id), not by id, because imports
+  can add older takes with higher ids.
+- **Reading passages:** `passages.json` (seeded with the public-domain "North Wind and the
+  Sun"), default in `settings.default_passage`. Takes store `passage_id`/`passage_name`.
+  UI in `PassagePicker.tsx`.
 - **Desktop:** `desktop/main.js` (Electron) spawns the server (a PyInstaller binary from
   `voice-garden-server.spec` when packaged; `uv run server.py` in dev) on port 47615 when
   free, and only grants the microphone permission. `build-mac-app.command` builds,

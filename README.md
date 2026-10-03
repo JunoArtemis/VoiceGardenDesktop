@@ -26,6 +26,10 @@ The app can also run fully offline as a desktop app:
 - **Built-in coach.** A rules engine (`dashboard-react/src/coach/`) reads each take and your history, then picks the most important thing to work on. It explains why, suggests drills from community resources (linked in the app), tracks what improved, and builds a short practice plan. Hand-written `entries/<NNN>.tsx` annotations still show up below the coach.
 - **Target voices** (🎯). Upload clips of voices you'd like to move toward. They're measured the same way as your takes, and each take shows which direction to move (brighter, lighter, higher or lower) and whether you got closer.
 - **Trends**: progress table (first / best / latest / target), practice stats and charts with target lines.
+- **Reading passages**: save your own passages, switch between them per take and star a default; each take remembers which passage it used.
+- **Your data**: every clip is kept and playable. Transcoded uploads also keep the untouched original, and removed takes go to a restorable "Recently removed" list. One-click **export** to a .zip and **import** (add-to or replace) to move between installs. **Backups** are made automatically before each app update and each import, and you can make them yourself and restore them.
+
+**Updating is safe:** data lives in `~/Library/Application Support/Voice Garden/data` (backups beside it), never inside the app, so installing a new build leaves it untouched. On the first start of a new version the app backs everything up first.
 
 **macOS:** double-click `build-mac-app.command` to build `Voice Garden.app` (and a `.dmg`). Or double-click `start-voice-garden.command` to run it in your browser without building. Both keep data in `~/Library/Application Support/Voice Garden/data`.
 

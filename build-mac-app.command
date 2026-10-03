@@ -42,9 +42,16 @@ hdiutil create -volname "Voice Garden" -srcfolder "$APP" -ov -format UDZO "$DMG"
 echo
 echo "✅ Built: $APP"
 echo "   Installer image: $DMG"
+echo "   Your takes live in ~/Library/Application Support/Voice Garden/ — installing a new"
+echo "   version never touches them, and the app backs them up when it first starts."
 read -r -p "Copy Voice Garden into /Applications now? [y/N] " yn
 if [[ "$yn" =~ ^[Yy] ]]; then
-  rm -rf "/Applications/Voice Garden.app"
+  if pgrep -f "Voice Garden.app/Contents/MacOS" >/dev/null; then
+    echo "Quitting the running Voice Garden first…"
+    osascript -e 'quit app "Voice Garden"' >/dev/null 2>&1 || true
+    sleep 2
+  fi
+  rm -rf "/Applications/Voice Garden.app"   # the app only — your data is elsewhere
   ditto "$APP" "/Applications/Voice Garden.app"
   echo "Installed. Opening…"
   open "/Applications/Voice Garden.app"

@@ -22,4 +22,5 @@ echo "🌸 Building the dashboard…"
 (cd dashboard-react && { [ -d node_modules ] || npm install --no-audit --no-fund; } && npm run build >/dev/null)
 (sleep 2; open "http://127.0.0.1:8765/") &
 echo "Voice Garden is running at http://127.0.0.1:8765 — close this window (or Ctrl-C) to stop."
-uv run server.py --data "$DATA" --port 8765
+VER=$(python3 -c "import json;print(json.load(open('desktop/package.json'))['version'])" 2>/dev/null || echo browser)
+uv run server.py --data "$DATA" --backups "$HOME/Library/Application Support/Voice Garden/backups" --app-version "$VER" --port 8765

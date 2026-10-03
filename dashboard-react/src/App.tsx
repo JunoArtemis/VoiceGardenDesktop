@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Recording, ReferenceVoice, TargetVoice } from "./types";
+import { byChrono, type Recording, type ReferenceVoice, type TargetVoice } from "./types";
 import {
   PITCH_ZONES,
   LOUD_ZONES,
@@ -22,6 +22,7 @@ import { TargetSection } from "./components/TargetSection";
 import { TrendsSection } from "./components/TrendsSection";
 import { Resources } from "./components/Resources";
 import { AutoCoach } from "./coach/CoachPanel";
+import { DataPanel } from "./components/DataPanel";
 import * as api from "./api";
 import {
   AnnotationsProvider,
@@ -50,6 +51,8 @@ export function App() {
   const [apiOk, setApiOk] = useState(false);
   const [adding, setAdding] = useState<"take" | "target" | null>(null);
   const [confirmDel, setConfirmDel] = useState<number | null>(null);
+  // bumped whenever data changes so the data panel re-reads backups / trash
+  const [dataVersion, setDataVersion] = useState(0);
   // which metric's reference modal is open + the card rect it grew from
   const [modal, setModal] = useState<{ key: MetricKey; rect: DOMRect } | null>(
     null,
@@ -63,7 +66,7 @@ export function App() {
           return res.json();
         })
         .then((data: Recording[]) =>
-          setRecordings([...data].sort((a, b) => a.id - b.id)),
+          setRecordings([...data].sort(byChrono)),
         )
         .catch((e) => setError(String(e))),
     [],
@@ -96,7 +99,8 @@ export function App() {
     (selectedId != null ? R.find((r) => r.id === selectedId) : null) ?? latest;
   const pz = active ? zoneOf(PITCH_ZONES, active.pitch.mean_hz) : null;
   const isLatest = active && latest && active.id === latest.id;
-  const prevOfActive = active ? [...R].reverse().find((r) => r.id < active.id) ?? null : null;
+  const activeIdx = active ? R.findIndex((r) => r.id === active.id) : -1;
+  const prevOfActive = activeIdx > 0 ? R[activeIdx - 1] : null;
 
   // without the server there are no saved settings: compare with every target
   const activeIds = activeTargetIds ?? targets.map((t) => t.id);
@@ -130,13 +134,22 @@ export function App() {
       setConfirmDel(null);
       if (selectedId === id) setSelectedId(null);
       loadRecordings();
+      setDataVersion((v) => v + 1);
     });
   };
   const removeTarget = (id: number) => {
     api.deleteTarget(id).then(() => {
       setActiveTargetIds(activeIds.filter((x) => x !== id));
       loadTargets();
+      setDataVersion((v) => v + 1);
     });
+  };
+  // after an import / restore / undelete: reload everything
+  const reloadAll = () => {
+    setSelectedId(null);
+    loadRecordings();
+    loadTargets();
+    api.getSettings().then((s) => setActiveTargetIds(s.active_targets)).catch(() => {});
   };
 
   return (
@@ -439,8 +452,8 @@ export function App() {
                   <div className="rec-del" onClick={(e) => e.stopPropagation()}>
                     {confirmDel === r.id ? (
                       <>
-                        delete take #{r.id}?{" "}
-                        <button onClick={() => removeTake(r.id)}>yes, delete</button>
+                        remove take #{r.id}? (you can restore it under Your data){" "}
+                        <button onClick={() => removeTake(r.id)}>yes, remove</button>
                         <button onClick={() => setConfirmDel(null)}>keep</button>
                       </>
                     ) : (
@@ -461,6 +474,18 @@ export function App() {
         </h2>
         <CheatSheet />
       </section>
+
+      {apiOk && (
+        <section>
+          <h2 className="section-title">
+            <span aria-hidden>🗂️</span> Your data{" "}
+            <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-soft)" }}>
+              · export, import, backups
+            </span>
+          </h2>
+          <DataPanel onChanged={reloadAll} version={dataVersion} />
+        </section>
+      )}
 
       <section>
         <h2 className="section-title">

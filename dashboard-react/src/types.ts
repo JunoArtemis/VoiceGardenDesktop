@@ -54,6 +54,12 @@ export interface Recording {
   date: string;
   source_file: string;
   audio: string | null;
+  /** untouched original file, kept when playback needed a transcoded copy */
+  original?: string;
+  created_at?: string;
+  /** the reading passage used for this take (if picked in the app) */
+  passage_id?: number;
+  passage_name?: string;
   detail?: string; // path (relative to public/) to the heavy analysis JSON
   duration_s: number | null;
   pitch: Pitch;
@@ -74,7 +80,23 @@ export interface TargetVoice extends Omit<Recording, "label"> {
 export interface Settings {
   active_targets: number[];
   register_floor: number;
+  default_passage: number | null;
 }
+
+export interface Passage {
+  id: number;
+  name: string;
+  text: string;
+  builtin?: boolean;
+}
+
+/** Chronological order for takes: practice date, then time added, then id.
+ *  (Ids aren't chronological after importing older takes from another install.) */
+export function chronoKey(r: { date: string; created_at?: string; id: number }): string {
+  return `${r.date}|${r.created_at ?? ""}|${String(r.id).padStart(6, "0")}`;
+}
+export const byChrono = <T extends { date: string; created_at?: string; id: number }>(a: T, b: T) =>
+  chronoKey(a) < chronoKey(b) ? -1 : chronoKey(a) > chronoKey(b) ? 1 : 0;
 
 // A web reference voice (real man's / woman's clip) measured with the SAME
 // analyze() pipeline as Rachel's takes, loaded at runtime from reference.json.

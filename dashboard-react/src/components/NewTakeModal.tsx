@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { uploadTake, uploadTarget } from "../api";
-import type { Recording, TargetVoice } from "../types";
+import type { Passage, Recording, TargetVoice } from "../types";
+import { PassagePicker } from "./PassagePicker";
 
 // "Plant a new take" — record straight from the mic or upload a file, then the
 // local server analyzes it. The same dialog adds a TARGET voice (mode="target").
@@ -10,11 +11,6 @@ type Tab = "record" | "upload";
 
 const ACCEPT =
   "audio/*,video/mp4,video/quicktime,.m4a,.mp3,.wav,.flac,.ogg,.oga,.opus,.webm,.aac,.aiff,.aif,.caf,.wma,.mp4,.mov,.3gp,.amr";
-
-// Public-domain reading passage (Aesop, as used by the IPA). Reading the same
-// text every time keeps takes comparable.
-const PASSAGE =
-  "The North Wind and the Sun were disputing which was the stronger, when a traveler came along wrapped in a warm cloak. They agreed that the one who first succeeded in making the traveler take his cloak off should be considered stronger than the other. Then the North Wind blew as hard as he could, but the more he blew the more closely did the traveler fold his cloak around him; and at last the North Wind gave up the attempt. Then the Sun shined out warmly, and immediately the traveler took off his cloak. And so the North Wind was obliged to confess that the Sun was the stronger of the two.";
 
 function pickMime(): string {
   const prefs = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
@@ -42,7 +38,7 @@ export function NewTakeModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
-  const [showPassage, setShowPassage] = useState(mode === "take");
+  const [passage, setPassage] = useState<Passage | null>(null);
 
   // ---- recorder state
   const [recState, setRecState] = useState<"idle" | "recording" | "done">("idle");
@@ -143,7 +139,7 @@ export function NewTakeModal({
     try {
       const entry =
         mode === "take"
-          ? await uploadTake(audioToSend.data, audioToSend.name, label.trim(), note.trim())
+          ? await uploadTake(audioToSend.data, audioToSend.name, label.trim(), note.trim(), passage)
           : await uploadTarget(audioToSend.data, audioToSend.name, label.trim(), note.trim());
       onDone(entry);
     } catch (e) {
@@ -167,6 +163,8 @@ export function NewTakeModal({
             : "A clip of a voice you'd like to sound more like — a friend, a creator, a recording of yourself on a good day. Clean speech, little music or background noise, 10+ seconds."}
         </p>
 
+        {mode === "take" && <PassagePicker onChange={setPassage} disabled={busy || recState === "recording"} />}
+
         <div className="ntm-tabs" role="tablist">
           <button role="tab" aria-selected={tab === "record"} className={tab === "record" ? "on" : ""} onClick={() => setTab("record")} disabled={busy || recState === "recording"}>
             🎙️ Record
@@ -178,12 +176,6 @@ export function NewTakeModal({
 
         {tab === "record" ? (
           <div className="ntm-rec">
-            {mode === "take" && (
-              <button className="coach-link" onClick={() => setShowPassage((s) => !s)}>
-                {showPassage ? "hide reading passage" : "show a reading passage"}
-              </button>
-            )}
-            {showPassage && <p className="ntm-passage">{PASSAGE}</p>}
             <div className="ntm-rec-row">
               {recState !== "recording" ? (
                 <button className="ntm-recbtn" onClick={startRecording} disabled={busy}>

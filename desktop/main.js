@@ -25,7 +25,10 @@ const PREFERRED_PORT = 47615; // fixed when free, so the page origin stays stabl
 let server = null;
 let mainWindow = null;
 let baseUrl = null;
+// User data lives OUTSIDE the app bundle, so replacing/updating the app never
+// touches it. Backups sit next to it.
 const dataDir = path.join(app.getPath("userData"), "data");
+const backupsDir = path.join(app.getPath("userData"), "backups");
 const logFile = path.join(app.getPath("userData"), "server.log");
 
 if (!app.requestSingleInstanceLock()) {
@@ -87,7 +90,16 @@ function augmentedPath() {
 }
 
 function serverCommand(port) {
-  const common = ["--port", String(port), "--data", dataDir];
+  const common = [
+    "--port",
+    String(port),
+    "--data",
+    dataDir,
+    "--backups",
+    backupsDir,
+    "--app-version",
+    app.getVersion(),
+  ];
   if (app.isPackaged) {
     const exe = path.join(
       process.resourcesPath,
@@ -169,6 +181,13 @@ function buildMenu() {
       label: "File",
       submenu: [
         { label: "Open Data Folder", click: () => shell.openPath(dataDir) },
+        {
+          label: "Open Backups Folder",
+          click: () => {
+            fs.mkdirSync(backupsDir, { recursive: true });
+            shell.openPath(backupsDir);
+          },
+        },
         { label: "Open Server Log", click: () => shell.openPath(logFile) },
         { type: "separator" },
         isMac ? { role: "close" } : { role: "quit" },
@@ -242,6 +261,13 @@ app.whenReady().then(async () => {
     cb(permission === "media"),
   );
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === "media");
+  // exports / backup downloads: always ask where to save (default: Documents)
+  session.defaultSession.on("will-download", (_e, item) => {
+    item.setSaveDialogOptions({
+      title: "Save Voice Garden data",
+      defaultPath: path.join(app.getPath("documents"), item.getFilename()),
+    });
+  });
   if (process.platform === "darwin") {
     try {
       if (systemPreferences.getMediaAccessStatus("microphone") === "not-determined") {

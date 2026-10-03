@@ -622,7 +622,7 @@ def analyze_into(
     analysis_dir.mkdir(parents=True, exist_ok=True)
     playback = make_playback_copy(src, audio_dir / f"{rec_id:03d}")
     (analysis_dir / f"{rec_id}.json").write_text(json.dumps(detail))
-    return {
+    entry = {
         "id": rec_id,
         "source_file": src.name,
         "audio": f"{url_prefix}audio/{playback.name}",
@@ -630,6 +630,15 @@ def analyze_into(
         **metrics,
         "register": register,
     }
+    # When the playback copy had to be transcoded, keep the untouched original
+    # too, so the full-quality file is never lost (it's included in exports).
+    if playback.suffix.lower() != src.suffix.lower():
+        originals = audio_dir.parent / "originals"
+        originals.mkdir(parents=True, exist_ok=True)
+        orig = originals / f"{rec_id:03d}{src.suffix.lower()}"
+        shutil.copy2(src, orig)
+        entry["original"] = f"{url_prefix}originals/{orig.name}"
+    return entry
 
 
 def load_recordings() -> list[dict]:
