@@ -6,6 +6,12 @@ export interface Pitch {
   max_hz: number | null;
   range_hz: number | null;
   sd_hz: number | null;
+  /** cleaned extremes (min/max above are the 5th–95th percentile since analysis v2) */
+  abs_min_hz?: number | null;
+  abs_max_hz?: number | null;
+  /** % of pitch frames dropped as noise (clicks, squeaks, octave errors) */
+  ignored_pct?: number;
+  range_method?: string;
 }
 
 export interface Formants {
@@ -68,6 +74,8 @@ export interface Recording {
   intensity: Intensity;
   weight?: Weight;
   register?: Register;
+  analysis_version?: number;
+  analysis_note?: string;
 }
 
 // A target voice the user uploaded ("I'd like to sound more like this"),

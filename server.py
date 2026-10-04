@@ -83,6 +83,56 @@ _lock = threading.Lock()  # one writer at a time for the JSON stores
 app = FastAPI(title="Voice Garden")
 
 
+# ------------------------------------------------- background re-analysis ---
+# When the analysis itself improves (az.ANALYSIS_VERSION goes up), stored takes
+# and target voices are re-measured from their own audio in the background so
+# old and new takes stay comparable. Labels, notes, dates and files are kept.
+REANALYSIS = {"running": False, "done": 0, "total": 0, "failed": 0, "version": az.ANALYSIS_VERSION}
+_METRIC_KEYS = ("duration_s", "pitch", "formants", "voice_quality", "intensity", "weight",
+                "register", "analysis_version")
+
+
+def _pending_work() -> list[tuple[str, int]]:
+    work = [("take", r["id"]) for r in az.load_recordings() if az.needs_reanalysis(r)]
+    work += [("target", t["id"]) for t in _read_json(TARGETS_JSON, []) if az.needs_reanalysis(t)]
+    return work
+
+
+def _reanalyze_all() -> None:
+    work = _pending_work()
+    if not work:
+        return
+    REANALYSIS.update(running=True, done=0, total=len(work), failed=0)
+    with _lock:
+        STORE.backup(f"auto-before-reanalysis-v{az.ANALYSIS_VERSION}")
+    print(f"🔬 Re-analyzing {len(work)} stored clip(s) with analysis v{az.ANALYSIS_VERSION}…", flush=True)
+    for kind, item_id in work:
+        load = az.load_recordings if kind == "take" else (lambda: _read_json(TARGETS_JSON, []))
+        entry = next((e for e in load() if e["id"] == item_id), None)
+        if entry is None or not az.needs_reanalysis(entry):
+            REANALYSIS["done"] += 1
+            continue
+        try:
+            fresh = az.reanalyze_entry(entry, DATA)
+            patch = {k: fresh[k] for k in _METRIC_KEYS if k in fresh}
+            patch.pop("analysis_note", None)
+        except Exception as exc:  # noqa: BLE001 - any failure: keep old numbers, don't retry forever
+            REANALYSIS["failed"] += 1
+            patch = {"analysis_version": az.ANALYSIS_VERSION, "analysis_note": f"kept older analysis ({exc})"}
+        with _lock:  # merge into the CURRENT list so edits made meanwhile survive
+            items = load()
+            for e in items:
+                if e["id"] == item_id:
+                    e.update(patch)
+            if kind == "take":
+                az.save_recordings(items)
+            else:
+                _write_json(TARGETS_JSON, items)
+        REANALYSIS["done"] += 1
+    REANALYSIS["running"] = False
+    print("🔬 Re-analysis complete.", flush=True)
+
+
 # ---------------------------------------------------------------- helpers ---
 def _read_json(path: Path, default):
     try:
@@ -134,6 +184,11 @@ def health():
         "app_version": APP_VERSION,
         "ffmpeg": az.ffmpeg_exe(),
     }
+
+
+@app.get("/api/reanalysis")
+def reanalysis_status():
+    return REANALYSIS
 
 
 @app.get("/api/settings")
@@ -477,6 +532,7 @@ def main() -> None:
     if made:
         print(f"🗂️  Backed up your data before this update → {BACKUPS / made}", flush=True)
     mount_static(static)
+    threading.Thread(target=_reanalyze_all, name="reanalysis", daemon=True).start()
     print(f"🌸 Voice Garden on http://{args.host}:{args.port}  (data: {DATA})", flush=True)
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 

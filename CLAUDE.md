@@ -349,6 +349,19 @@ The app no longer *needs* an agent. Pieces:
   `scripts/smoke_test_server.py` against each packaged engine. Locally: `build-mac-app.command`,
   `build-windows.bat`/`.ps1`. On Windows the server is spawned with `windowsHide`, and trash
   moves fall back to copying when a file is in use.
+- **Pitch cleaning (analysis v2, `clean_pitch()` in analyze.py):** ONE cleaned F0 track
+  feeds every pitch-based metric (stats, register/phrases, melody, vowel-formant frame
+  selection, weight frames, jitter/shimmer range). It applies an adaptive ceiling (2× the
+  median; the floor stays ≤75 Hz so drops into chest voice are kept) and a −30 dB loudness
+  gate. It then removes only **upward** outliers: short pieces after >4 st leaps and spikes
+  >5 st over the local median, both only when they're also well above the speaker's 75th
+  percentile. It also drops clicks under 30 ms and short, perfectly flat tones (squeaks;
+  real voices vary ≥0.14 st). It never removes downward dips. Pitch min/max are now the
+  5th/95th percentiles (`abs_*` = cleaned extremes, `ignored_pct` = frames dropped).
+  Validated: noisy vs clean versions of a clip agree within ~1–2 Hz; on 21 clean
+  references the median change is ~0. Bump `ANALYSIS_VERSION` on any analysis change, and
+  `server.py` re-measures stored takes and targets in the background (after a backup).
+  `reference.json` was built with v1 and differs only where those clips had spikes.
 - **Reading passages:** `passages.json` (seeded with the public-domain "North Wind and the
   Sun"), default in `settings.default_passage`. Takes store `passage_id`/`passage_name`.
   UI in `PassagePicker.tsx`.

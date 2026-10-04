@@ -157,3 +157,13 @@ export interface Health {
   app_version: string;
 }
 export const getHealth = () => fetch(`${base()}/health`, { cache: "no-store" }).then((r) => json<Health>(r));
+
+export interface ReanalysisStatus {
+  running: boolean;
+  done: number;
+  total: number;
+  failed: number;
+  version: number;
+}
+export const getReanalysis = () =>
+  fetch(`${base()}/reanalysis`, { cache: "no-store" }).then((r) => json<ReanalysisStatus>(r));

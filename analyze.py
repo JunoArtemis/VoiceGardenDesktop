@@ -23,6 +23,7 @@ dashboard-react/ reads everything from its public/ dir at runtime.
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
 import os
@@ -169,6 +170,158 @@ def load_sound(src: Path) -> parselmouth.Sound:
     return sound
 
 
+# ----------------------------------------------------------------------------
+# Pitch cleaning — one F0 track, cleaned once, used by EVERY pitch-based metric.
+#
+# A raw pitch tracker happily reports clicks, chair squeaks, breaths and mouth
+# noise as a few frames of very high (or octave-jumped) "voice". Those frames
+# are inaudible as pitch but wreck max/range, inflate the mean and the melody
+# score, and feed bogus frames into the resonance + weight measures. Steps:
+#   1. Speaker-adaptive ceiling (two-pass, after De Looze & Hirst): a wide
+#      first pass finds the speaker's median; the real pass caps the search an
+#      octave above it (300–700 Hz). The floor is NOT raised (≤75 Hz) and the
+#      voicing settings stay Praat's defaults, so real register drops and
+#      creak stay visible.
+#   2. Loudness gate: frames more than 30 dB below the take's peak are
+#      background, not voice.
+#   3. Sudden upward leaps (> 4 st between 10 ms frames) split a stretch;
+#      short pieces sitting > 4 st above the speaker's usual top (75th
+#      percentile) are dropped
+#      (a squeak glued onto a syllable, an octave-up tracking error).
+#   4. Upward spikes: frames more than 5 st ABOVE the running median of their
+#      own voiced stretch AND 3 st above the speaker's usual top are dropped. Steps 3–4 never remove downward dips —
+#      creak and drops into chest voice are real and must stay visible.
+#   5. Tiny islands (< 30 ms, clicks), short blips far above the speaker's
+#      usual top, and short perfectly flat tones (squeaks, beeps, hum — a real
+#      voice always wobbles) are dropped.
+# Bump ANALYSIS_VERSION whenever this changes so stored takes get re-analyzed.
+# ----------------------------------------------------------------------------
+ANALYSIS_VERSION = 2
+PITCH_TIME_STEP = 0.01
+MIN_VOICED_RUN_S = 0.03
+SPIKE_SEMITONES = 5.0
+JUMP_SEMITONES = 4.0
+SPIKE_ABOVE_TOP = 3.0
+FLAT_TONE_SEMITONES = 0.08
+FLAT_TONE_MAX_S = 0.25
+LOUDNESS_GATE_DB = 30.0
+
+
+class CleanPitch:
+    """Cleaned F0 track (Hz, 0 = unvoiced/rejected) on a fixed 10 ms grid."""
+
+    def __init__(self, times: np.ndarray, f0: np.ndarray, raw_f0: np.ndarray,
+                 floor: float, ceiling: float):
+        self.times = times
+        self.f0 = f0
+        self.raw_f0 = raw_f0
+        self.floor = floor
+        self.ceiling = ceiling
+
+    @property
+    def voiced(self) -> np.ndarray:
+        return self.f0[self.f0 > 0]
+
+    @property
+    def rejected_pct(self) -> float:
+        raw = int(np.count_nonzero(self.raw_f0 > 0))
+        kept = int(np.count_nonzero(self.f0 > 0))
+        return round(100.0 * (raw - kept) / raw, 1) if raw else 0.0
+
+
+def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
+    """[start, end) index pairs of consecutive True stretches."""
+    out, start = [], None
+    for i, m in enumerate(mask):
+        if m and start is None:
+            start = i
+        elif not m and start is not None:
+            out.append((start, i))
+            start = None
+    if start is not None:
+        out.append((start, len(mask)))
+    return out
+
+
+def _drop_short_runs(f0: np.ndarray, min_frames: int) -> None:
+    for a, b in _runs(f0 > 0):
+        if b - a < min_frames:
+            f0[a:b] = 0.0
+
+
+def clean_pitch(sound: parselmouth.Sound) -> CleanPitch:
+    # 1) speaker-adaptive range
+    first = sound.to_pitch_ac(time_step=PITCH_TIME_STEP, pitch_floor=60.0, pitch_ceiling=700.0)
+    v = first.selected_array["frequency"]
+    v = v[v > 0]
+    if len(v) >= 30:
+        q1, med = np.percentile(v, [25, 50])
+        # The FLOOR stays low on purpose: drops into chest voice / creak are
+        # exactly what the register analysis must see, so only very deep
+        # voices lower it a little. Only the CEILING adapts to the speaker:
+        # an octave above their median (robust to pass-1 octave errors).
+        floor = float(np.clip(0.75 * q1, 50.0, PITCH_FLOOR))
+        ceiling = float(np.clip(2.0 * med, 300.0, 700.0))
+    else:
+        floor, ceiling = PITCH_FLOOR, PITCH_CEILING
+    # Praat's standard voicing settings (stricter ones also discard real creak,
+    # which counts as a register drop) — the filters below do the cleaning.
+    pitch = sound.to_pitch_ac(time_step=PITCH_TIME_STEP, pitch_floor=floor, pitch_ceiling=ceiling)
+    times = np.asarray(pitch.xs())
+    raw = np.asarray(pitch.selected_array["frequency"], dtype=float)
+    f0 = raw.copy()
+
+    # 2) loudness gate
+    intensity = sound.to_intensity(minimum_pitch=max(floor, 50.0), time_step=PITCH_TIME_STEP)
+    ivals = intensity.values[0]
+    if ivals.size:
+        peak = float(np.nanmax(ivals))
+        inten = np.interp(times, intensity.xs(), ivals)
+        f0[inten < peak - LOUDNESS_GATE_DB] = 0.0
+
+    # Everything below removes UPWARD outliers only. Downward dips (creak,
+    # crashes into chest voice) are real and are what the register analysis
+    # measures, so they are never touched here.
+    min_frames = max(2, round(MIN_VOICED_RUN_S / PITCH_TIME_STEP))
+    _drop_short_runs(f0, min_frames)
+    voiced = f0[f0 > 0]
+    if voiced.size:
+        # the speaker's typical UPPER pitch (75th percentile): robust to creaky
+        # stretches that drag the median down
+        top_st = 12.0 * np.log2(np.percentile(voiced, 75) / 100.0)
+
+        # 3) sudden upward leaps: split stretches at > JUMP_SEMITONES frame-to-
+        #    frame jumps; drop short pieces sitting well above the speaker's
+        #    typical pitch (a squeak glued onto a syllable, octave-up errors).
+        for a, b in _runs(f0 > 0):
+            st = 12.0 * np.log2(f0[a:b] / 100.0)
+            cuts = [0, *(np.nonzero(np.abs(np.diff(st)) > JUMP_SEMITONES)[0] + 1), b - a]
+            for c0, c1 in itertools.pairwise(cuts):
+                if c1 - c0 < 2 * min_frames and np.median(st[c0:c1]) - top_st > JUMP_SEMITONES:
+                    f0[a + c0:a + c1] = 0.0
+
+        # 4) upward spikes vs the running median of their own stretch
+        for a, b in _runs(f0 > 0):
+            st = 12.0 * np.log2(f0[a:b] / 100.0)
+            med = np.array([np.median(st[max(0, i - 4): i + 5]) for i in range(len(st))])
+            # must stick out above its neighbours AND above the speaker's usual
+            # top — so a normal syllable right after a creaky dip is kept
+            f0[a:b][((st - med) > SPIKE_SEMITONES) & (st - top_st > SPIKE_ABOVE_TOP)] = 0.0
+
+    # 5) clicks / leftovers, short blips far above the speaker's usual top,
+    #    and short perfectly-flat tones (squeaks, beeps, electrical hum): a
+    #    human voice always wobbles a little (the flattest real syllable across
+    #    21 reference voices still varied ~0.14 st).
+    _drop_short_runs(f0, min_frames)
+    for a, b in _runs(f0 > 0):
+        if (b - a) * PITCH_TIME_STEP <= FLAT_TONE_MAX_S:
+            st = 12.0 * np.log2(f0[a:b] / 100.0)
+            short_high = (b - a) * PITCH_TIME_STEP < 0.08 and voiced.size and np.median(st) - top_st > JUMP_SEMITONES
+            if np.std(st) < FLAT_TONE_SEMITONES or short_high:
+                f0[a:b] = 0.0
+    return CleanPitch(times, f0, raw, floor, ceiling)
+
+
 def _iseli_correction(f_harmonic: float, f_formant: float, bw_formant: float,
                       fs: float) -> float:
     """Iseli–Alwan (2007) vocal-tract correction for one formant, in dB.
@@ -214,7 +367,7 @@ def _harmonic_db(spec_freqs: np.ndarray, spec_db: np.ndarray, target_hz: float,
     return peak
 
 
-def spectral_weight(sound: parselmouth.Sound) -> dict:
+def spectral_weight(sound: parselmouth.Sound, cp: CleanPitch | None = None) -> dict:
     """Vocal *weight* via **corrected H1*–A3*** — the Iseli–Alwan (2007) source
     spectral-tilt measure (as used in VoiceSauce).
 
@@ -239,14 +392,14 @@ def spectral_weight(sound: parselmouth.Sound) -> dict:
     """
     fs = sound.sampling_frequency
     dur = sound.get_total_duration()
-    pitch = call(sound, "To Pitch", 0.0, PITCH_FLOOR, PITCH_CEILING)
+    cp = cp or clean_pitch(sound)
     formant = call(sound, "To Formant (burg)", 0.0, 5, FORMANT_CEILING, 0.025, 50)
 
-    # Voiced frames: pull the whole F0 track in one numpy shot (no per-frame
-    # Praat round-trips), then subsample so cost is bounded on long recordings —
-    # an averaged source-tilt measure is stable over a few hundred frames.
-    f0s = pitch.selected_array["frequency"]
-    ts = pitch.xs()
+    # Voiced frames from the CLEANED track (noise/squeak frames excluded), then
+    # subsample so cost is bounded on long recordings — an averaged source-tilt
+    # measure is stable over a few hundred frames.
+    f0s = cp.f0
+    ts = cp.times
     voiced = [(float(t), float(f)) for t, f in zip(ts, f0s) if f > 0]
     max_frames = 250
     if len(voiced) > max_frames:
@@ -339,7 +492,7 @@ def spectral_weight(sound: parselmouth.Sound) -> dict:
     }
 
 
-def vowel_formants(sound: parselmouth.Sound, pitch: parselmouth.Pitch) -> dict:
+def vowel_formants(sound: parselmouth.Sound, cp: CleanPitch) -> dict:
     """Vowel-nucleus-targeted F1/F2/F3 (median over vowel cores), in Hz.
 
     The old method averaged each formant over EVERY voiced frame, which folds in
@@ -373,8 +526,8 @@ def vowel_formants(sound: parselmouth.Sound, pitch: parselmouth.Pitch) -> dict:
     refs, so M/F stay comparable; it costs one extra Formant pass and no per-bin
     loops, so runtime stays bounded.
     """
-    f0s = pitch.selected_array["frequency"]
-    ts = pitch.xs()
+    f0s = cp.f0
+    ts = cp.times
     voiced_idx = [i for i, f in enumerate(f0s) if f > 0]
     if not voiced_idx:
         return {1: None, 2: None, 3: None}
@@ -448,26 +601,42 @@ def vowel_formants(sound: parselmouth.Sound, pitch: parselmouth.Pitch) -> dict:
     return {n: (statistics.median(best[n]) if best[n] else None) for n in (1, 2, 3)}
 
 
-def analyze(sound: parselmouth.Sound) -> dict:
+def pitch_stats(cp: CleanPitch) -> dict:
+    """Summary pitch numbers from the cleaned track. min/max are the 5th/95th
+    percentiles (the range you actually hear), not single stray frames."""
+    v = cp.voiced
+    if len(v) < 2:
+        return {k: None for k in ("mean_hz", "median_hz", "min_hz", "max_hz", "range_hz", "sd_hz")}
+    p5, p95 = np.percentile(v, [5, 95])
+    return {
+        "mean_hz": clean(float(np.mean(v))),
+        "median_hz": clean(float(np.median(v))),
+        "min_hz": clean(float(p5)),
+        "max_hz": clean(float(p95)),
+        "range_hz": clean(float(p95 - p5)),
+        "sd_hz": clean(float(np.std(v, ddof=1))),
+        "abs_min_hz": clean(float(v.min())),
+        "abs_max_hz": clean(float(v.max())),
+        "ignored_pct": cp.rejected_pct,
+        "range_method": "p5-p95, cleaned",
+    }
+
+
+def analyze(sound: parselmouth.Sound, cp: CleanPitch | None = None) -> dict:
     """Standard summary metrics for the permanent dashboard cards."""
     duration = sound.get_total_duration()
 
-    # ---- Pitch (F0) -------------------------------------------------------
-    pitch = call(sound, "To Pitch", 0.0, PITCH_FLOOR, PITCH_CEILING)
-    mean_f0 = call(pitch, "Get mean", 0, 0, "Hertz")
-    min_f0 = call(pitch, "Get minimum", 0, 0, "Hertz", "Parabolic")
-    max_f0 = call(pitch, "Get maximum", 0, 0, "Hertz", "Parabolic")
-    sd_f0 = call(pitch, "Get standard deviation", 0, 0, "Hertz")
-    median_f0 = call(pitch, "Get quantile", 0, 0, 0.5, "Hertz")
+    # ---- Pitch (F0), cleaned of noise / squeaks / octave jumps -------------
+    cp = cp or clean_pitch(sound)
 
     # ---- Formants (resonance): vowel-nucleus-targeted median (F2/F3 focus) -
-    mean_formant = vowel_formants(sound, pitch)
+    mean_formant = vowel_formants(sound, cp)
 
     # ---- Voice quality: HNR, jitter, shimmer -----------------------------
     harmonicity = call(sound, "To Harmonicity (cc)", 0.01, PITCH_FLOOR, 0.1, 1.0)
     hnr = call(harmonicity, "Get mean", 0, 0)
 
-    point_process = call(sound, "To PointProcess (periodic, cc)", PITCH_FLOOR, PITCH_CEILING)
+    point_process = call(sound, "To PointProcess (periodic, cc)", cp.floor, cp.ceiling)
     jitter = call(point_process, "Get jitter (local)", 0, 0, 0.0001, 0.02, 1.3)
     shimmer = call(
         [sound, point_process], "Get shimmer (local)", 0, 0, 0.0001, 0.02, 1.3, 1.6
@@ -481,14 +650,7 @@ def analyze(sound: parselmouth.Sound) -> dict:
 
     return {
         "duration_s": clean(duration),
-        "pitch": {
-            "mean_hz": clean(mean_f0),
-            "median_hz": clean(median_f0),
-            "min_hz": clean(min_f0),
-            "max_hz": clean(max_f0),
-            "range_hz": clean(max_f0 - min_f0) if not (math.isnan(min_f0) or math.isnan(max_f0)) else None,
-            "sd_hz": clean(sd_f0),
-        },
+        "pitch": pitch_stats(cp),
         "formants": {
             "f1_hz": clean(mean_formant[1]),
             "f2_hz": clean(mean_formant[2]),
@@ -504,7 +666,8 @@ def analyze(sound: parselmouth.Sound) -> dict:
             "min_db": clean(min_int),
             "max_db": clean(max_int),
         },
-        "weight": spectral_weight(sound),
+        "weight": spectral_weight(sound, cp),
+        "analysis_version": ANALYSIS_VERSION,
     }
 
 
@@ -527,16 +690,18 @@ def segment_phrases(sound: parselmouth.Sound) -> list[tuple[float, float]]:
     return spans
 
 
-def analyze_register(sound: parselmouth.Sound, floor: float) -> tuple[dict, dict]:
+def analyze_register(
+    sound: parselmouth.Sound, floor: float, cp: CleanPitch | None = None
+) -> tuple[dict, dict]:
     """Detailed register & phrasing analysis.
 
     Returns (detail, headline) where `detail` is the heavy per-frame/per-phrase
     payload written to public/analysis/<id>.json and `headline` is the compact
     summary folded into the recording entry for the dashboard cards.
     """
-    pitch = sound.to_pitch(0.01, PITCH_FLOOR, PITCH_CEILING)
-    f0 = pitch.selected_array["frequency"]
-    times = pitch.xs()
+    cp = cp or clean_pitch(sound)
+    f0 = cp.f0
+    times = cp.times
     duration = sound.get_total_duration()
 
     # Full timeline for the contour chart (null where unvoiced).
@@ -628,8 +793,9 @@ def analyze_into(
     Used by the CLI below and by server.py for both takes and target voices.
     """
     sound = load_sound(src)
-    metrics = analyze(sound)
-    detail, register = analyze_register(sound, floor)
+    cp = clean_pitch(sound)
+    metrics = analyze(sound, cp)
+    detail, register = analyze_register(sound, floor, cp)
 
     audio_dir.mkdir(parents=True, exist_ok=True)
     analysis_dir.mkdir(parents=True, exist_ok=True)
@@ -667,25 +833,43 @@ def save_recordings(recordings: list[dict]) -> None:
     PUBLIC_RECORDINGS_JSON.write_text(payload)
 
 
+def reanalyze_entry(entry: dict, data_root: Path) -> dict:
+    """Re-measure one stored take / target from its own audio (the untouched
+    original when we kept one), keeping its id, label, notes, passage and files.
+    Writes the refreshed detail JSON and returns the updated entry."""
+    rel = entry.get("original") or entry.get("audio")
+    if not rel or not (data_root / rel).exists():
+        raise FileNotFoundError(f"audio for #{entry.get('id')} not found ({rel})")
+    sound = load_sound(data_root / rel)
+    cp = clean_pitch(sound)
+    floor = (entry.get("register") or {}).get("floor_hz", DEFAULT_REGISTER_FLOOR)
+    updated = dict(entry)
+    updated.update(analyze(sound, cp))
+    detail, register = analyze_register(sound, floor, cp)
+    updated["register"] = register
+    if entry.get("detail"):
+        out = data_root / entry["detail"]
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(detail))
+    return updated
+
+
+def needs_reanalysis(entry: dict) -> bool:
+    return (entry.get("analysis_version") or 1) < ANALYSIS_VERSION
+
+
 def backfill() -> None:
     """Recompute metrics for every existing recording from its stored audio,
-    preserving id/label/note/date. Use after adding a new metric (e.g. weight)."""
+    preserving id/label/note/date. Use after changing the analysis."""
     recordings = load_recordings()
     if not recordings:
         raise SystemExit("No recordings to backfill.")
-    ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
-    for entry in recordings:
-        src = AUDIO_DIR / Path(entry["audio"]).name
-        if not src.exists():
-            print(f"⚠️  #{entry['id']}: audio not found ({src}) — skipped")
-            continue
-        sound = load_sound(src)
-        floor = entry.get("register", {}).get("floor_hz", DEFAULT_REGISTER_FLOOR)
-        entry.update(analyze(sound))
-        detail, register = analyze_register(sound, floor)
-        entry["register"] = register
-        (ANALYSIS_DIR / f"{entry['id']}.json").write_text(json.dumps(detail))
-        print(f"✅ #{entry['id']} backfilled — weight {entry['weight']}")
+    for i, entry in enumerate(recordings):
+        try:
+            recordings[i] = reanalyze_entry(entry, APP_PUBLIC)
+            print(f"✅ #{entry['id']} re-analyzed")
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"⚠️  #{entry['id']}: {exc} — skipped")
     recordings.sort(key=lambda r: r["id"])
     save_recordings(recordings)
     print("🌸 Backfill complete.")

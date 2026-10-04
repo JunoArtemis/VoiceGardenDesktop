@@ -85,6 +85,34 @@ export function App() {
     });
   }, [loadRecordings, loadTargets]);
 
+  // after an analysis upgrade the server re-measures older takes in the
+  // background — show progress, then reload so every take uses the new numbers
+  const [reanalysis, setReanalysis] = useState<api.ReanalysisStatus | null>(null);
+  useEffect(() => {
+    if (!apiOk) return;
+    let alive = true;
+    let wasRunning = false;
+    const tick = () =>
+      api
+        .getReanalysis()
+        .then((st) => {
+          if (!alive) return;
+          setReanalysis(st);
+          if (st.running) {
+            wasRunning = true;
+            setTimeout(tick, 1500);
+          } else if (wasRunning) {
+            loadRecordings();
+            loadTargets();
+          }
+        })
+        .catch(() => {});
+    tick();
+    return () => {
+      alive = false;
+    };
+  }, [apiOk, loadRecordings, loadTargets]);
+
   // reference voices (real men/women) — degrade gracefully if missing.
   useEffect(() => {
     api.fetchList<ReferenceVoice>("reference.json").then(setReferences);
@@ -177,6 +205,16 @@ export function App() {
         )}
       </header>
 
+      {reanalysis?.running && (
+        <div className="reanalysis-banner" role="status">
+          🔬 Updating your earlier takes with improved noise filtering…{" "}
+          <b>
+            {reanalysis.done} / {reanalysis.total}
+          </b>{" "}
+          <span>(a backup was saved first — you can keep using the app)</span>
+        </div>
+      )}
+
       {error && (
         <div className="empty">
           couldn't load recordings 🌧️
@@ -243,10 +281,17 @@ export function App() {
             <h2 className="section-title">
               <BowIcon /> {isLatest ? "Latest take" : `Take #${active.id}`}
             </h2>
-            <p className="take-hint">
-              🔍 tap any card with a colored bar to see how you compare to real
-              voices
-            </p>
+            {active.pitch.mean_hz == null ? (
+              <p className="take-hint">
+                🌧️ No speaking voice was found in this take (it may be silence,
+                music or a single tone) — try recording a sentence or two again.
+              </p>
+            ) : (
+              <p className="take-hint">
+                🔍 tap any card with a colored bar to see how you compare to real
+                voices
+              </p>
+            )}
             <div className="stat-grid">
               <StatCard
                 title="Pitch (avg)"
@@ -275,10 +320,23 @@ export function App() {
                 value={active.pitch.range_hz}
                 unit="Hz"
                 sub={
-                  <>
-                    {fmt(active.pitch.min_hz)}–{fmt(active.pitch.max_hz)} Hz ·
-                    wider = more melodic & expressive
-                  </>
+                  active.pitch.range_method ? (
+                    <>
+                      typical range {fmt(active.pitch.min_hz)}–{fmt(active.pitch.max_hz)} Hz
+                      (middle 90% of your voice) · wider = more melodic & expressive
+                      {(active.pitch.ignored_pct ?? 0) >= 0.5 && (
+                        <>
+                          {" "}· {active.pitch.ignored_pct}% of pitch readings set aside as clicks,
+                          squeaks or tracking errors
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {fmt(active.pitch.min_hz)}–{fmt(active.pitch.max_hz)} Hz ·
+                      wider = more melodic & expressive
+                    </>
+                  )
                 }
               />
               <StatCard
