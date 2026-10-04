@@ -29,6 +29,7 @@ import os
 import shutil
 import statistics
 import subprocess
+import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -36,6 +37,18 @@ from pathlib import Path
 import numpy as np
 import parselmouth
 from parselmouth.praat import call
+
+
+def utf8_stdio() -> None:
+    """Make print() safe for emoji everywhere. On Windows, output going to a
+    pipe (the desktop app, CI, PowerShell redirects) defaults to cp1252, which
+    can't encode 🌸 and would crash the program."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):  # None / not a text stream
+            pass
+
 
 ROOT = Path(__file__).resolve().parent
 
@@ -679,6 +692,7 @@ def backfill() -> None:
 
 
 def main() -> None:
+    utf8_stdio()
     parser = argparse.ArgumentParser(description="Analyze a voice training recording 🌸")
     parser.add_argument("audio", nargs="?", help="Path to the audio file (mp3/m4a/wav/...)")
     parser.add_argument("--label", help="What you were trying this take")

@@ -54,6 +54,8 @@ from starlette.background import BackgroundTask
 import analyze as az
 from datastore import DataStore
 
+az.utf8_stdio()  # before anything prints (Windows pipes default to cp1252)
+
 # PyInstaller unpacks bundled files here; otherwise it's the repo root.
 BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", az.ROOT))
 DATA = az.APP_PUBLIC

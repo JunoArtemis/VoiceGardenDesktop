@@ -93,7 +93,7 @@ def main() -> int:
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 proc.kill()
-    print("✅ smoke test passed")
+    print("smoke test passed")
     return 0
 
 
