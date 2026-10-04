@@ -86,6 +86,10 @@ function augmentedPath() {
     path.join(home, ".local", "bin"),
     path.join(home, ".cargo", "bin"),
   ];
+  if (process.platform === "win32") {
+    // where the uv / Node installers put things on Windows (dev mode only)
+    extra.push(path.join(home, ".local", "bin"), path.join(home, "AppData", "Local", "Programs", "uv"));
+  }
   return [...extra, process.env.PATH || ""].join(path.delimiter);
 }
 
@@ -139,6 +143,7 @@ async function startServer() {
     cwd,
     env: { ...process.env, PATH: augmentedPath(), PYTHONUNBUFFERED: "1" },
     stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true, // no console window flashing up on Windows
   });
   server.stdout.pipe(log);
   server.stderr.pipe(log);

@@ -33,6 +33,10 @@ The app can also run fully offline as a desktop app:
 
 **macOS:** double-click `build-mac-app.command` to build `Voice Garden.app` (and a `.dmg`). Or double-click `start-voice-garden.command` to run it in your browser without building. Both keep data in `~/Library/Application Support/Voice Garden/data`.
 
+**Windows:** download the installer from a GitHub Actions run (Actions → "Build desktop apps" → Run workflow → the `voice-garden-windows` artifact), or on a Windows PC double-click `build-windows.bat`. Data lives in `%APPDATA%\Voice Garden\data` and survives updates and uninstalls. The installer isn't code-signed, so SmartScreen may warn: *More info → Run anyway*.
+
+**All platforms via GitHub:** `.github/workflows/build-desktop.yml` builds Windows (.exe installer), macOS Apple Silicon (.dmg) and Linux (.AppImage), smoke-testing the analysis engine on each. Pushing a `v*` tag also drafts a Release.
+
 **Developers:** `uv run server.py` (API + built dashboard on :8765), `cd dashboard-react && npm run dev` (hot reload, proxies `/api`), `cd desktop && npm start` (Electron in dev mode). See the GPL note below: the packaged app bundles Praat/parselmouth and ffmpeg.
 
 ## License

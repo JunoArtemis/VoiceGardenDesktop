@@ -114,7 +114,9 @@ export function NewTakeModal({
     } catch (e) {
       setError(
         e instanceof DOMException && e.name === "NotAllowedError"
-          ? "Microphone access was blocked. Allow it in System Settings → Privacy & Security → Microphone, then try again."
+          ? /Windows/.test(navigator.userAgent)
+            ? "Microphone access was blocked. In Windows Settings → Privacy & security → Microphone, turn on microphone access and “Let desktop apps access your microphone”, then try again."
+            : "Microphone access was blocked. Allow it in System Settings → Privacy & Security → Microphone, then try again."
           : `Couldn't start the microphone (${String(e)})`,
       );
       stopStream();

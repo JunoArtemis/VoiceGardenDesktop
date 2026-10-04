@@ -2,7 +2,7 @@
   "name": "voice-garden-desktop",
   "productName": "Voice Garden",
   "version": "0.3.0",
-  "description": "Voice Garden — a cozy, offline voice-training tracker",
+  "description": "Voice Garden \u2014 a cozy, offline voice-training tracker",
   "main": "main.js",
   "license": "GPL-3.0-or-later",
   "private": true,
@@ -51,16 +51,36 @@
     },
     "linux": {
       "target": [
-        "dir"
+        "AppImage"
       ],
       "icon": "build/icon.png",
-      "category": "Education"
+      "category": "Education",
+      "artifactName": "Voice-Garden-${version}.${ext}"
     },
     "win": {
       "target": [
-        "dir"
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "artifactName": "Voice-Garden-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "Voice Garden"
     }
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JunoArtemis/VoiceGardenDesktop.git"
+  },
+  "author": "Voice Garden contributors"
 }

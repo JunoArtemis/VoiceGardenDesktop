@@ -344,6 +344,11 @@ The app no longer *needs* an agent. Pieces:
   with `manifest.json`; merge de-duplicates by audio SHA-1 and renumbers ids. **Takes are
   ordered chronologically** (`byChrono`: date → created_at → id), not by id, because imports
   can add older takes with higher ids.
+- **Builds:** the PyInstaller engine must be built on each target OS (no cross-compiling).
+  `.github/workflows/build-desktop.yml` covers win/mac/linux and runs
+  `scripts/smoke_test_server.py` against each packaged engine. Locally: `build-mac-app.command`,
+  `build-windows.bat`/`.ps1`. On Windows the server is spawned with `windowsHide`, and trash
+  moves fall back to copying when a file is in use.
 - **Reading passages:** `passages.json` (seeded with the public-domain "North Wind and the
   Sun"), default in `settings.default_passage`. Takes store `passage_id`/`passage_name`.
   UI in `PassagePicker.tsx`.

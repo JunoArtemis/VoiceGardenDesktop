@@ -365,7 +365,12 @@ class DataStore:
             if rel and (self.data / rel).exists():
                 dest = box / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(self.data / rel), dest)
+                try:
+                    shutil.move(str(self.data / rel), dest)
+                except OSError:
+                    # Windows: a file that's still being played can't be moved.
+                    # Keep a copy in the trash; the original is left in place.
+                    shutil.copy2(self.data / rel, dest)
         write_json(box / "entry.json", {"kind": kind, "entry": entry})
         return name
 

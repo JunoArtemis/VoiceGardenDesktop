@@ -1,0 +1,115 @@
+# Builds Voice Garden for Windows, macOS (Apple Silicon) and Linux on GitHub's
+# own machines. The analysis engine (Python + Praat) has to be compiled on each
+# operating system, so this is the easiest way to get a Windows installer.
+#
+#   • Run it any time:  GitHub → Actions → "Build desktop apps" → Run workflow.
+#     The installers appear as downloadable "artifacts" on the run's page.
+#   • Push a tag like v0.4.0 and it also drafts a GitHub Release with them.
+name: Build desktop apps
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+          - name: macos
+            os: macos-latest # Apple Silicon (arm64)
+          - name: linux
+            os: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Python dependencies
+        run: uv sync
+
+      - name: Build the analysis engine (PyInstaller)
+        run: >
+          uv run --with pyinstaller pyinstaller voice-garden-server.spec --noconfirm
+          --distpath build/pyinstaller --workpath build/pyinstaller-work
+
+      - name: Smoke-test the analysis engine
+        run: uv run python scripts/smoke_test_server.py build/pyinstaller/voice-garden-server/voice-garden-server
+
+      - name: Build the dashboard
+        working-directory: dashboard-react
+        run: npm ci --no-audit --no-fund && npm run build
+
+      - name: Install Electron
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Package (Windows installer)
+        if: matrix.name == 'windows'
+        working-directory: desktop
+        run: npx electron-builder --win --publish never
+
+      - name: Package (macOS .dmg)
+        if: matrix.name == 'macos'
+        working-directory: desktop
+        run: |
+          npx electron-builder --mac dir --publish never
+          APP=$(ls -d dist/mac*/"Voice Garden.app" | head -1)
+          codesign --force --deep --sign - "$APP"   # ad-hoc: required to run on Apple Silicon
+          VERSION=$(node -p "require('./package.json').version")
+          hdiutil create -volname "Voice Garden" -srcfolder "$APP" -ov -format UDZO \
+            "dist/Voice-Garden-${VERSION}-mac-arm64.dmg"
+
+      - name: Package (Linux AppImage)
+        if: matrix.name == 'linux'
+        working-directory: desktop
+        run: npx electron-builder --linux AppImage --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-garden-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.dmg
+            desktop/dist/*.AppImage
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: dist/*
+          body: |
+            **Windows:** run `Voice-Garden-Setup-*.exe`. It isn't code-signed, so SmartScreen may say
+            "Windows protected your PC" — click *More info → Run anyway*.
+            **macOS (Apple Silicon):** open the .dmg and drag Voice Garden to Applications. It isn't
+            notarized, so the first time: try to open it, then System Settings → Privacy & Security →
+            *Open Anyway*.
+            **Linux:** `chmod +x Voice-Garden-*.AppImage` and run it.
+
+            Your takes are stored outside the app, so installing over an older version keeps them
+            (and the app backs them up when a new version first starts).
