@@ -22,6 +22,7 @@ import { TargetSection } from "./components/TargetSection";
 import { TrendsSection } from "./components/TrendsSection";
 import { Resources } from "./components/Resources";
 import { AutoCoach } from "./coach/CoachPanel";
+import { ClaudePanel, ClaudeToggle } from "./coach/ClaudePanel";
 import { DataPanel } from "./components/DataPanel";
 import { AnalyzeTab } from "./components/AnalyzeTab";
 import { MimicTab } from "./mimic/MimicTab";
@@ -124,6 +125,19 @@ export function App() {
   // the register floor (Hz): changing it re-scores every take from saved pitch frames
   const [floorHz, setFloorHz] = useState<number | null>(null);
   const [floorBusy, setFloorBusy] = useState(false);
+  // optional Claude analysis, shown next to the built-in coach
+  const [claude, setClaude] = useState<api.ClaudeStatus | null>(null);
+  useEffect(() => {
+    if (apiOk) api.claudeStatus().then(setClaude).catch(() => {});
+  }, [apiOk]);
+  const toggleClaude = (on: boolean) => {
+    setClaude((c) => (c ? { ...c, enabled: on } : c));
+    api
+      .putSettings({ claude_enabled: on })
+      .then(() => api.claudeStatus())
+      .then(setClaude)
+      .catch(() => {});
+  };
   const changeFloor = (hz: number) => {
     setFloorBusy(true);
     api
@@ -543,8 +557,18 @@ export function App() {
               <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-soft)" }}>
                 · what to work on next, from your numbers and your history
               </span>
+              {claude && <ClaudeToggle on={claude.enabled} onChange={toggleClaude} />}
             </h2>
             <AutoCoach history={R} targets={activeTargets} />
+            {claude?.enabled && (
+              <ClaudePanel
+                history={R}
+                targets={activeTargets}
+                status={claude}
+                onStatus={setClaude}
+                onAnalyzed={loadRecordings}
+              />
+            )}
             <Region id="region.insights" />
           </section>
 

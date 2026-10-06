@@ -1,7 +1,7 @@
 // Thin client for the local Voice Garden server (server.py). When the app runs
 // as plain static files (no server), `health()` fails and the UI hides the
 // "add a take" features instead of breaking.
-import type { RecordingDetail, LabEntry, MimicAttempt, MimicClip, Passage, Recording, Settings, TargetVoice } from "./types";
+import type { ClaudeAnalysis, RecordingDetail, LabEntry, MimicAttempt, MimicClip, Passage, Recording, Settings, TargetVoice } from "./types";
 
 const base = () => `${import.meta.env.BASE_URL}api`;
 
@@ -234,3 +234,30 @@ export function fetchDetail(path: string | undefined): Promise<RecordingDetail |
   }
   return p;
 }
+
+// ------------------------------------------------- optional Claude analysis
+export interface ClaudeStatus {
+  enabled: boolean;
+  auto: boolean;
+  api_model: string;
+  cli_model: string;
+  api_models: Record<string, string>;
+  cli_models: Record<string, string>;
+  /** a masked hint of the saved API key, or null */
+  key: string | null;
+  key_from_env: boolean;
+  cli: { path: string; version: string | null; logged_in: boolean | null; auth: string | null } | null;
+  route: "api" | "claude-code" | null;
+  busy: number[];
+  errors: Record<string, string>;
+}
+export const claudeStatus = (refresh = false) =>
+  fetch(`${base()}/claude/status${refresh ? "?refresh=true" : ""}`, { cache: "no-store" }).then((r) =>
+    json<ClaudeStatus>(r),
+  );
+export const claudeSetKey = (apiKey: string | null) =>
+  sendJson("PUT", `${base()}/claude/key`, { api_key: apiKey ?? "" }).then((r) => json<ClaudeStatus>(r));
+export const claudeAnalyze = (id: number) =>
+  sendJson("POST", `${base()}/recordings/${id}/claude`).then((r) => json<ClaudeAnalysis>(r));
+export const claudeForget = (id: number) =>
+  sendJson("DELETE", `${base()}/recordings/${id}/claude`).then((r) => json<unknown>(r));

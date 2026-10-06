@@ -17,6 +17,7 @@ a = Analysis(
         *collect_submodules("uvicorn"),
         "multipart",
         "python_multipart",
+        "certifi",
     ],
     excludes=["tkinter", "matplotlib", "IPython", "pytest"],
     noarchive=False,

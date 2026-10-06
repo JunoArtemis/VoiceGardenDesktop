@@ -52,6 +52,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
 import analyze as az
+import claude_coach as cc
 from datastore import DataStore
 
 az.utf8_stdio()  # before anything prints (Windows pipes default to cp1252)
@@ -67,6 +68,11 @@ DEFAULT_SETTINGS = {
     "register_floor": az.DEFAULT_REGISTER_FLOOR,
     "register_floor_custom": False,
     "default_passage": 1,
+    # optional Claude analysis (off by default; the API key is NOT stored here)
+    "claude_enabled": False,
+    "claude_auto": False,
+    "claude_api_model": cc.DEFAULT_API_MODEL,
+    "claude_cli_model": "",
 }
 FLOOR_RANGE = (100.0, 250.0)
 # Backups live NEXT TO the data folder (desktop: …/Voice Garden/backups), or in
@@ -269,6 +275,13 @@ def put_settings(body: dict):
             raise HTTPException(400, f"register_floor must be between {FLOOR_RANGE[0]:.0f} and {FLOOR_RANGE[1]:.0f} Hz")
         body["register_floor"] = float(fl)
         body["register_floor_custom"] = True
+    for k in ("claude_enabled", "claude_auto"):
+        if k in body:
+            body[k] = bool(body[k])
+    if body.get("claude_api_model", cc.DEFAULT_API_MODEL) not in cc.API_MODELS:
+        raise HTTPException(400, "Unknown Claude model")
+    if body.get("claude_cli_model", "") not in cc.CLI_MODELS:
+        raise HTTPException(400, "Unknown Claude Code model")
     with _lock:
         before = _floor()
         merged = {**_settings(), **body}
@@ -316,6 +329,9 @@ def add_recording(
         recordings.append(entry)
         recordings.sort(key=lambda r: r["id"])
         az.save_recordings(recordings)
+    s = _settings()
+    if s["claude_enabled"] and s["claude_auto"] and _claude_route():
+        threading.Thread(target=_claude_run_safe, args=(entry["id"],), daemon=True).start()
     return entry
 
 
@@ -589,6 +605,111 @@ def add_attempt(item_id: int, file: UploadFile = File(...)):  # noqa: B008 - Fas
 @app.delete("/api/mimic/attempts/{item_id}")
 def delete_attempt(item_id: int):
     return _trash("attempt", item_id)
+
+
+# ------------------------------------------------- API: Claude analysis ---
+KEYS = cc.KeyStore(DATA)
+CLAUDE_BUSY: set[int] = set()
+CLAUDE_ERRORS: dict[int, str] = {}
+
+
+def _claude_route() -> str | None:
+    if KEYS.get():
+        return "api"
+    info = cc.cli_info()
+    return "claude-code" if info else None
+
+
+def _chrono(r: dict) -> tuple:
+    return (r.get("date") or "", r.get("created_at") or "", r["id"])
+
+
+def _claude_run(rec_id: int) -> dict:
+    recs = az.load_recordings()
+    take = next((r for r in recs if r["id"] == rec_id), None)
+    if take is None:
+        raise HTTPException(404, "No such take")
+    if rec_id in CLAUDE_BUSY:
+        raise HTTPException(409, "Claude is already looking at this take")
+    CLAUDE_BUSY.add(rec_id)
+    CLAUDE_ERRORS.pop(rec_id, None)
+    try:
+        detail = _read_json(DATA / take["detail"], None) if take.get("detail") else None
+        history = sorted((r for r in recs if _chrono(r) < _chrono(take)), key=_chrono)
+        s = _settings()
+        targets = [t for t in _read_json(TARGETS_JSON, []) if t["id"] in s["active_targets"]]
+        try:
+            out = cc.analyze(take, detail, history, targets, key=KEYS.get(),
+                             api_model=s["claude_api_model"], cli_model=s["claude_cli_model"])
+        except RuntimeError as exc:
+            CLAUDE_ERRORS[rec_id] = str(exc)
+            raise HTTPException(502, str(exc)) from exc
+        out["created_at"] = _now().isoformat(timespec="seconds")
+        with _lock:  # merge into the current list
+            recs = az.load_recordings()
+            for r in recs:
+                if r["id"] == rec_id:
+                    r["claude"] = out
+            az.save_recordings(recs)
+        return out
+    finally:
+        CLAUDE_BUSY.discard(rec_id)
+
+
+def _claude_run_safe(rec_id: int) -> None:
+    try:
+        _claude_run(rec_id)
+    except HTTPException:
+        pass  # kept in CLAUDE_ERRORS for the UI
+
+
+@app.get("/api/claude/status")
+def claude_status(refresh: bool = False):
+    s = _settings()
+    key = KEYS.get()
+    cli = cc.cli_info(force=refresh)
+    return {
+        "enabled": s["claude_enabled"],
+        "auto": s["claude_auto"],
+        "api_model": s["claude_api_model"],
+        "cli_model": s["claude_cli_model"],
+        "api_models": cc.API_MODELS,
+        "cli_models": cc.CLI_MODELS,
+        "key": cc.hint(key),
+        "key_from_env": KEYS.from_env(),
+        "cli": cli,
+        "route": "api" if key else ("claude-code" if cli else None),
+        "busy": sorted(CLAUDE_BUSY),
+        "errors": CLAUDE_ERRORS,
+    }
+
+
+@app.put("/api/claude/key")
+def claude_key(body: dict):
+    key = (body.get("api_key") or "").strip()
+    if key and not key.startswith("sk-"):
+        raise HTTPException(400, "That doesn't look like an Anthropic API key (they start with sk-ant-)")
+    KEYS.set(key or None)
+    return claude_status()
+
+
+@app.post("/api/recordings/{rec_id}/claude")
+def claude_analyze(rec_id: int):
+    if not _claude_route():
+        raise HTTPException(400, "Add an API key or install Claude Code first")
+    return _claude_run(rec_id)
+
+
+@app.delete("/api/recordings/{rec_id}/claude")
+def claude_forget(rec_id: int):
+    with _lock:
+        recs = az.load_recordings()
+        for r in recs:
+            if r["id"] == rec_id:
+                r.pop("claude", None)
+        az.save_recordings(recs)
+    CLAUDE_ERRORS.pop(rec_id, None)
+    return {"ok": True}
 
 
 # ----------------------------------------------------------- API: passages ---

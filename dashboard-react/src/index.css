@@ -3106,3 +3106,332 @@ td.chg.worse {
 .arc-stats span {
   font-size: 11.5px;
 }
+
+/* ── optional Claude analysis ────────────────────────────────────────── */
+.cl-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #8a6aa8;
+  cursor: pointer;
+  user-select: none;
+}
+.cl-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.cl-switch {
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: #e9dff2;
+  position: relative;
+  transition: background 0.2s;
+  box-shadow: inset 0 1px 3px rgba(138, 106, 168, 0.25);
+}
+.cl-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  transition: transform 0.2s;
+}
+.cl-toggle input:checked + .cl-switch {
+  background: linear-gradient(135deg, #ff9ec5, #c9b6ff);
+}
+.cl-toggle input:checked + .cl-switch::after {
+  transform: translateX(16px);
+}
+.cl-toggle input:focus-visible + .cl-switch {
+  outline: 2px solid #b06a96;
+  outline-offset: 2px;
+}
+.cl-panel {
+  margin-top: 18px;
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  box-shadow: var(--shadow);
+  border: 2px solid #fff;
+  background-image: linear-gradient(160deg, #fff, var(--lav-bg));
+}
+.cl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.cl-head h3 {
+  margin: 0;
+  font-size: 17px;
+  color: #8a6aa8;
+}
+.cl-meta {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+.cl-head .chip-btn {
+  margin-left: auto;
+}
+.cl-fine {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  margin: 2px 0 8px;
+}
+.cl-setup {
+  margin-top: 12px;
+  background: #fff;
+  border-radius: 16px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--lav-soft);
+}
+.cl-setup-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13.5px;
+  color: #8a6aa8;
+  margin-bottom: 8px;
+}
+.cl-route-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1.5px dashed transparent;
+}
+.cl-route-row.on {
+  border-color: var(--pink);
+  background: var(--pink-bg);
+}
+.cl-route-row > span:last-child {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cl-route-name {
+  font-weight: 700;
+  color: #b06a96;
+  min-width: 120px;
+}
+.cl-route-row code {
+  font-size: 11.5px;
+  background: var(--lav-bg);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+.cl-key input {
+  font: inherit;
+  font-size: 13px;
+  border-radius: 10px;
+  border: 2px solid var(--lav-soft);
+  padding: 5px 10px;
+  width: 240px;
+  max-width: 100%;
+}
+.cl-route .cl-fine {
+  margin: 0 0 8px 10px;
+}
+.cl-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 13px;
+  margin: 6px 0;
+  color: var(--ink);
+}
+.cl-opts select {
+  font: inherit;
+  font-size: 12.5px;
+  border-radius: 10px;
+  border: 2px solid var(--lav-soft);
+  background: #fff;
+  padding: 3px 8px;
+}
+.cl-opts input {
+  accent-color: #ff89bb;
+}
+.cl-ask {
+  margin-top: 10px;
+}
+.cl-ask p {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin: 0 0 10px;
+}
+.cl-working {
+  margin-top: 12px;
+  font-size: 13.5px;
+  color: #8a6aa8;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cl-working .cl-fine {
+  margin: 0;
+}
+.cl-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+.cl-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c9b6ff;
+  animation: cl-bounce 1s infinite ease-in-out;
+}
+.cl-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+  background: #ffb6d5;
+}
+.cl-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes cl-bounce {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.6; }
+  40% { transform: translateY(-5px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cl-dots i { animation: none; }
+}
+.cl-result {
+  margin-top: 12px;
+}
+.cl-agree {
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fff6db;
+  border: 1.5px solid #ffe9a8;
+  margin-bottom: 12px;
+}
+.cl-agree.same {
+  background: var(--pink-bg);
+  border-color: var(--pink-soft);
+}
+.cl-lead {
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin-top: 8px;
+}
+.cl-lead p {
+  margin: 4px 0 0;
+}
+.cl-why {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.cl-findings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.cl-finding {
+  background: #fff;
+  border-radius: 14px;
+  padding: 10px 12px;
+  border: 1.5px solid #f2e8f7;
+  font-size: 13px;
+}
+.cl-finding b {
+  display: block;
+  color: #8a6aa8;
+  margin: 4px 0 2px;
+}
+.cl-finding p {
+  margin: 0;
+  color: var(--ink);
+}
+.cl-tone {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.cl-finding.win .cl-tone {
+  background: var(--pink-soft);
+  color: #b06a96;
+}
+.cl-finding.focus .cl-tone {
+  background: #ffe9a8;
+  color: #8a6a1e;
+}
+.cl-finding.note .cl-tone {
+  background: #ece6f3;
+  color: #7a6a8a;
+}
+.cl-drill {
+  margin-top: 12px;
+  background: var(--pink-bg);
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+}
+.cl-drill ol {
+  margin: 6px 0 4px;
+  padding-left: 20px;
+}
+.cl-target {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.cl-progress {
+  font-size: 13.5px;
+  margin: 12px 0 0;
+}
+.cl-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.cl-notes > div {
+  background: #fff;
+  border-radius: 12px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  border: 1.5px solid #f2e8f7;
+}
+.cl-notes span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #b06a96;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 2px;
+}
+.cl-cheer {
+  margin: 12px 0 0;
+  font-weight: 700;
+  color: #b06a96;
+}
+.cl-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.cl-foot .cl-fine {
+  margin: 0 auto 0 0;
+}

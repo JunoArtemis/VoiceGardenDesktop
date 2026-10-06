@@ -92,6 +92,26 @@ export interface Recording {
   register?: Register;
   analysis_version?: number;
   analysis_note?: string;
+  /** optional Claude analysis of this take (Settings → Compare with Claude) */
+  claude?: ClaudeAnalysis;
+}
+
+export type CoachArea = "pitch" | "resonance" | "weight" | "register" | "melody" | "clarity" | "steadiness" | "loudness";
+
+export interface ClaudeAnalysis {
+  via: "api" | "claude-code";
+  model: string;
+  created_at: string;
+  result: {
+    headline: string;
+    summary: string;
+    lead: { area: CoachArea; title: string; detail: string; why: string } | null;
+    findings: { tone: "win" | "focus" | "note"; area: CoachArea; title: string; detail: string }[];
+    drill: { name: string; steps: string[]; target: string } | null;
+    progress: string | null;
+    notes: Partial<Record<"pitch" | "resonance" | "register" | "weight", string>>;
+    encouragement: string;
+  };
 }
 
 // A target voice the user uploaded ("I'd like to sound more like this"),
@@ -122,6 +142,10 @@ export interface Settings {
   /** true once the user has picked a floor themselves */
   register_floor_custom?: boolean;
   default_passage: number | null;
+  claude_enabled?: boolean;
+  claude_auto?: boolean;
+  claude_api_model?: string;
+  claude_cli_model?: string;
 }
 
 export interface Passage {

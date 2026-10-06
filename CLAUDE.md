@@ -420,6 +420,24 @@ The app no longer *needs* an agent. Pieces:
   - **Speech-to-text** is not implemented. faster-whisper/Vosk models are a separate
     download, which was blocked when this was built. A transcript is optional; it's only
     shown as the script.
+- **Optional Claude analysis (`claude_coach.py`, `src/coach/ClaudePanel.tsx`):** the
+  original agent workflow, in-app. Off by default (`settings.claude_enabled`, toggled by
+  the switch in the Coaching heading). `POST /api/recordings/{id}/claude` sends the take's
+  metrics, phrase list, earlier takes (plus the previous Claude focus) and active targets
+  to Claude, never the audio. The system prompt is this skill's checklist and tone, asking
+  for one JSON object (headline, summary, lead {area,…}, findings, drill, progress, notes,
+  encouragement). `parse_result()` validates it, and it's stored as `recording.claude`, so
+  it's exported with the take.
+  - **Routes:** an API key (`<data>/claude-key.json`, outside the export whitelist; the
+    `ANTHROPIC_API_KEY` env var also works) goes to the Messages API via urllib + certifi.
+    Otherwise Claude Code is found on PATH or the usual install dirs and runs as
+    `claude -p --output-format json --system-prompt-file … --tools "" --disallowedTools
+    "mcp__*" --no-session-persistence` in a temp dir, with the request on stdin.
+  - **The answering model** is the one with the most output tokens in `modelUsage`.
+  - **`claude_auto`** analyzes each new take in a background thread; the panel polls
+    `/api/claude/status` (`busy`, `errors`).
+  - **Comparison:** the panel compares Claude's `lead.area` with the rules engine's lead
+    and says whether they agree. Claude is never shown the engine's answer.
 - **Desktop:** `desktop/main.js` (Electron) spawns the server (a PyInstaller binary from
   `voice-garden-server.spec` when packaged; `uv run server.py` in dev) on port 47615 when
   free, and only grants the microphone permission. `build-mac-app.command` builds,

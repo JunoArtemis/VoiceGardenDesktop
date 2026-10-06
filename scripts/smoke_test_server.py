@@ -89,6 +89,10 @@ def main() -> int:
             with urllib.request.urlopen(f"{base}/api/recordings", timeout=30) as r:
                 assert json.load(r)[0]["register"]["floor_hz"] == 180.0
             print("floor change ok")
+            with urllib.request.urlopen(f"{base}/api/claude/status", timeout=60) as r:
+                st = json.load(r)
+            assert st["enabled"] is False and "route" in st, st
+            print("claude status ok:", st["route"])
 
             def post(url: str, fields: dict[str, str]) -> dict:
                 body, ctype = multipart(fields, "file", SAMPLE)
