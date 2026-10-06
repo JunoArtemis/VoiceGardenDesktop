@@ -158,6 +158,28 @@ def make_playback_copy(src: Path, dest_stem: Path) -> Path:
     return dest
 
 
+def prepare_wav(src: Path, out: Path, *, start: float | None = None, end: float | None = None,
+                exact_duration: float | None = None) -> Path:
+    """Decode `src` to a mono 44.1 kHz WAV at `out`.
+
+    start/end trim a window (seconds); exact_duration cuts or pads with silence so
+    the result is exactly that long (used so a game attempt matches its clip)."""
+    args = [ffmpeg_exe(), "-y"]
+    if start:
+        args += ["-ss", f"{max(0.0, start):.3f}"]
+    args += ["-i", str(src), "-vn", "-ac", "1", "-ar", "44100"]
+    if end is not None:
+        args += ["-t", f"{max(0.05, end - (start or 0.0)):.3f}"]
+    if exact_duration is not None:
+        args += ["-af", "apad", "-t", f"{exact_duration:.3f}"]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.run([*args, str(out)], capture_output=True, check=False)
+    if proc.returncode != 0 or not out.exists():
+        tail = proc.stderr.decode(errors="replace").strip().splitlines()[-1:] or ["?"]
+        raise ValueError(f"Couldn't decode {src.name} as audio ({tail[0]})")
+    return out
+
+
 def load_sound(src: Path) -> parselmouth.Sound:
     """Decode any supported audio file into a mono parselmouth Sound."""
     wav = to_wav_mono(src)
@@ -586,19 +608,30 @@ def vowel_formants(sound: parselmouth.Sound, cp: CleanPitch) -> dict:
     # Measure at both ceilings; pick the one with the tighter F2 spread (cleaner
     # track), as long as it yields enough vowel frames.
     best = None
+    best_ceiling = FORMANT_CEILING
     best_spread = float("inf")
+    by_ceiling: dict[str, dict[str, float | None]] = {}
     for ceiling in (FORMANT_CEILING, 5000.0):
         fv = measure(ceiling)
+        by_ceiling[str(int(ceiling))] = {
+            f"f{n}_hz": clean(statistics.median(fv[n])) if fv[n] else None for n in (1, 2, 3)
+        }
         if len(fv[2]) < 5:
             continue
         spread = statistics.pstdev(fv[2])
         if spread < best_spread:
             best_spread = spread
             best = fv
+            best_ceiling = ceiling
     if best is None:
         best = measure(FORMANT_CEILING)
 
-    return {n: (statistics.median(best[n]) if best[n] else None) for n in (1, 2, 3)}
+    out = {n: (statistics.median(best[n]) if best[n] else None) for n in (1, 2, 3)}
+    # Both ceilings' results are kept so two clips can be compared like-for-like
+    # (the Mimic game measures an attempt with the ceiling its sample used).
+    out["ceiling"] = int(best_ceiling)
+    out["by_ceiling"] = by_ceiling
+    return out
 
 
 def pitch_stats(cp: CleanPitch) -> dict:
@@ -655,6 +688,8 @@ def analyze(sound: parselmouth.Sound, cp: CleanPitch | None = None) -> dict:
             "f1_hz": clean(mean_formant[1]),
             "f2_hz": clean(mean_formant[2]),
             "f3_hz": clean(mean_formant[3]),
+            "ceiling_hz": mean_formant.get("ceiling"),
+            "by_ceiling": mean_formant.get("by_ceiling"),
         },
         "voice_quality": {
             "hnr_db": clean(hnr),

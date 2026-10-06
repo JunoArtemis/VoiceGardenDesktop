@@ -92,10 +92,11 @@ _METRIC_KEYS = ("duration_s", "pitch", "formants", "voice_quality", "intensity",
                 "register", "analysis_version")
 
 
+ALL_KINDS = ("take", "target", "lab", "clip", "attempt")
+
+
 def _pending_work() -> list[tuple[str, int]]:
-    work = [("take", r["id"]) for r in az.load_recordings() if az.needs_reanalysis(r)]
-    work += [("target", t["id"]) for t in _read_json(TARGETS_JSON, []) if az.needs_reanalysis(t)]
-    return work
+    return [(k, e["id"]) for k in ALL_KINDS for e in STORE.items(k) if az.needs_reanalysis(e)]
 
 
 def _reanalyze_all() -> None:
@@ -107,8 +108,7 @@ def _reanalyze_all() -> None:
         STORE.backup(f"auto-before-reanalysis-v{az.ANALYSIS_VERSION}")
     print(f"🔬 Re-analyzing {len(work)} stored clip(s) with analysis v{az.ANALYSIS_VERSION}…", flush=True)
     for kind, item_id in work:
-        load = az.load_recordings if kind == "take" else (lambda: _read_json(TARGETS_JSON, []))
-        entry = next((e for e in load() if e["id"] == item_id), None)
+        entry = next((e for e in STORE.items(kind) if e["id"] == item_id), None)
         if entry is None or not az.needs_reanalysis(entry):
             REANALYSIS["done"] += 1
             continue
@@ -120,14 +120,11 @@ def _reanalyze_all() -> None:
             REANALYSIS["failed"] += 1
             patch = {"analysis_version": az.ANALYSIS_VERSION, "analysis_note": f"kept older analysis ({exc})"}
         with _lock:  # merge into the CURRENT list so edits made meanwhile survive
-            items = load()
+            items = STORE.items(kind)
             for e in items:
                 if e["id"] == item_id:
                     e.update(patch)
-            if kind == "take":
-                az.save_recordings(items)
-            else:
-                _write_json(TARGETS_JSON, items)
+            STORE.save_items(kind, items)
         REANALYSIS["done"] += 1
     REANALYSIS["running"] = False
     print("🔬 Re-analysis complete.", flush=True)
@@ -335,6 +332,186 @@ def delete_target(tid: int):
     return {"deleted": tid}
 
 
+# ------------------------------------------------- API: Analyze tab (lab) ---
+# One-off clips analyzed with the same engine but kept OUT of takes, trends and
+# coaching: a friend's voice, a non-goal clip, an experiment.
+def _now() -> datetime:
+    return datetime.now().astimezone()
+
+
+def _add_to(kind: str, src: Path, fields: dict) -> dict:
+    """Analyze `src` into collection `kind` (files under its own folder)."""
+    with _lock:
+        items = STORE.items(kind)
+        new_id = max((i["id"] for i in items), default=0) + 1
+        base = DATA / STORE.prefix(kind)
+        entry = _analyze(
+            src, rec_id=new_id, audio_dir=base / "audio", analysis_dir=base / "analysis",
+            url_prefix=STORE.prefix(kind),
+        )
+        entry.update({
+            "date": _now().strftime("%Y-%m-%d"),
+            "created_at": _now().isoformat(timespec="seconds"),
+            **fields,
+        })
+        items.append(entry)
+        STORE.save_items(kind, items)
+    return entry
+
+
+def _find(kind: str, item_id: int) -> dict:
+    e = next((i for i in STORE.items(kind) if i["id"] == item_id), None)
+    if e is None:
+        raise HTTPException(404, "Not found")
+    return e
+
+
+def _patch(kind: str, item_id: int, body: dict, keys: tuple[str, ...]) -> dict:
+    with _lock:
+        items = STORE.items(kind)
+        e = next((i for i in items if i["id"] == item_id), None)
+        if e is None:
+            raise HTTPException(404, "Not found")
+        for k in keys:
+            if k in body:
+                e[k] = str(body[k])
+        STORE.save_items(kind, items)
+    return e
+
+
+def _trash(kind: str, item_id: int, children_kind: str | None = None) -> dict:
+    with _lock:
+        items = STORE.items(kind)
+        e = next((i for i in items if i["id"] == item_id), None)
+        if e is None:
+            raise HTTPException(404, "Not found")
+        children: list[tuple[str, dict]] = []
+        if children_kind:
+            kids = STORE.items(children_kind)
+            mine = [c for c in kids if c.get("clip_id") == item_id]
+            children = [(children_kind, c) for c in mine]
+            STORE.save_items(children_kind, [c for c in kids if c.get("clip_id") != item_id])
+        STORE.to_trash(kind, e, children)
+        STORE.save_items(kind, [i for i in items if i["id"] != item_id])
+    return {"deleted": item_id}
+
+
+@app.get("/api/lab")
+def list_lab():
+    return STORE.items("lab")
+
+
+@app.post("/api/lab")
+def add_lab(
+    file: UploadFile = File(...),  # noqa: B008 - FastAPI idiom
+    name: str = Form(""),
+    note: str = Form(""),
+):
+    src = _save_upload(file)
+    return _add_to("lab", src, {"name": name.strip() or Path(file.filename or "clip").stem, "note": note.strip()})
+
+
+@app.patch("/api/lab/{item_id}")
+def edit_lab(item_id: int, body: dict):
+    return _patch("lab", item_id, body, ("name", "note"))
+
+
+@app.delete("/api/lab/{item_id}")
+def delete_lab(item_id: int):
+    return _trash("lab", item_id)
+
+
+@app.post("/api/lab/{item_id}/to-target")
+def lab_to_target(item_id: int):
+    """Copy an analyzed one-off into the target voices (same numbers, no re-run)."""
+    src = _find("lab", item_id)
+    with _lock:
+        targets = STORE.items("target")
+        tid = max((t["id"] for t in targets), default=0) + 1
+        entry = STORE._copy_entry(DATA, src, tid, "targets/")
+        entry["name"] = src.get("name") or f"Target {tid}"
+        targets.append(entry)
+        STORE.save_items("target", targets)
+        s = _settings()
+        s["active_targets"] = [*s["active_targets"], tid]
+        _write_json(SETTINGS_JSON, s)
+    return entry
+
+
+# ------------------------------------------------------ API: Mimic game ---
+MAX_CLIP_S = 30.0
+
+
+@app.get("/api/mimic/clips")
+def list_clips():
+    return STORE.items("clip")
+
+
+@app.post("/api/mimic/clips")
+def add_clip(
+    file: UploadFile = File(...),  # noqa: B008 - FastAPI idiom
+    name: str = Form(""),
+    transcript: str = Form(""),
+    start: float | None = Form(None),
+    end: float | None = Form(None),
+):
+    raw = _save_upload(file)
+    if start is not None and end is not None and end - start > MAX_CLIP_S + 0.05:
+        shutil.rmtree(raw.parent, ignore_errors=True)
+        raise HTTPException(400, f"Clips can be at most {MAX_CLIP_S:.0f} seconds — choose a shorter section.")
+    wav = raw.parent / "clip.wav"
+    try:
+        az.prepare_wav(raw, wav, start=start, end=end)
+    except ValueError as exc:
+        shutil.rmtree(raw.parent, ignore_errors=True)
+        raise HTTPException(422, str(exc)) from exc
+    raw.unlink(missing_ok=True)
+    dur = az.load_sound(wav).get_total_duration() if wav.exists() else 0
+    if dur > MAX_CLIP_S + 0.5:
+        shutil.rmtree(wav.parent, ignore_errors=True)
+        raise HTTPException(400, f"That clip is {dur:.0f} s long — pick a section of {MAX_CLIP_S:.0f} s or less.")
+    return _add_to("clip", wav, {
+        "name": name.strip() or Path(file.filename or "clip").stem,
+        "transcript": transcript.strip(),
+        "source_file": file.filename or "",
+    })
+
+
+@app.patch("/api/mimic/clips/{item_id}")
+def edit_clip(item_id: int, body: dict):
+    return _patch("clip", item_id, body, ("name", "transcript"))
+
+
+@app.delete("/api/mimic/clips/{item_id}")
+def delete_clip(item_id: int):
+    return _trash("clip", item_id, children_kind="attempt")
+
+
+@app.get("/api/mimic/attempts")
+def list_attempts(clip_id: int | None = None):
+    items = STORE.items("attempt")
+    return [a for a in items if clip_id is None or a.get("clip_id") == clip_id]
+
+
+@app.post("/api/mimic/clips/{item_id}/attempts")
+def add_attempt(item_id: int, file: UploadFile = File(...)):  # noqa: B008 - FastAPI idiom
+    clip = _find("clip", item_id)
+    raw = _save_upload(file)
+    wav = raw.parent / "attempt.wav"
+    try:  # exactly as long as the clip, so the two line up second for second
+        az.prepare_wav(raw, wav, exact_duration=float(clip.get("duration_s") or 0) or None)
+    except ValueError as exc:
+        shutil.rmtree(raw.parent, ignore_errors=True)
+        raise HTTPException(422, str(exc)) from exc
+    raw.unlink(missing_ok=True)
+    return _add_to("attempt", wav, {"clip_id": item_id, "name": f"attempt at {clip.get('name', '')}"})
+
+
+@app.delete("/api/mimic/attempts/{item_id}")
+def delete_attempt(item_id: int):
+    return _trash("attempt", item_id)
+
+
 # ----------------------------------------------------------- API: passages ---
 @app.get("/api/passages")
 def list_passages():
@@ -490,7 +667,7 @@ def targets_json():
 
 
 def mount_static(static_dir: Path | None) -> None:
-    for sub in ("audio", "analysis", "originals", "targets"):
+    for sub in ("audio", "analysis", "originals", "targets", "lab", "mimic"):
         (DATA / sub).mkdir(parents=True, exist_ok=True)
         app.mount(f"/{sub}", StaticFiles(directory=DATA / sub), name=sub)
     if static_dir and static_dir.is_dir():

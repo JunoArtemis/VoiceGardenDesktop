@@ -30,8 +30,20 @@ from pathlib import Path
 DATA_FORMAT = 1
 APP_ID = "voice-garden"
 # user data only — never the bundled reference voices or app files
-JSON_FILES = ("recordings.json", "targets.json", "settings.json", "passages.json")
-DIRS = ("audio", "analysis", "originals", "targets")
+# Simple collections beyond takes/targets: kind -> (json file, file prefix).
+#   lab      — the Analyze tab's one-off clips (never part of trends/coaching)
+#   clip     — the Mimic game's sample clips
+#   attempt  — the user's recorded attempts at those clips (clip_id links them)
+COLLECTIONS = {
+    "lab": ("lab.json", "lab/"),
+    "clip": ("mimic_clips.json", "mimic/clips/"),
+    "attempt": ("mimic_attempts.json", "mimic/attempts/"),
+}
+JSON_FILES = (
+    "recordings.json", "targets.json", "settings.json", "passages.json",
+    *(j for j, _ in COLLECTIONS.values()),
+)
+DIRS = ("audio", "analysis", "originals", "targets", "lab", "mimic")
 AUTO_BACKUPS_KEPT = 12
 
 NORTH_WIND = (
@@ -112,8 +124,27 @@ class DataStore:
     def save_passages(self, p: list[dict]) -> None:
         write_json(self.data / "passages.json", p)
 
+    def items(self, kind: str) -> list[dict]:
+        if kind == "take":
+            return self.load_recordings()
+        if kind == "target":
+            return self.targets()
+        return read_json(self.data / COLLECTIONS[kind][0], [])
+
+    def save_items(self, kind: str, items: list[dict]) -> None:
+        if kind == "take":
+            self.save_recordings(items)
+        elif kind == "target":
+            self.save_targets(items)
+        else:
+            write_json(self.data / COLLECTIONS[kind][0], items)
+
+    @staticmethod
+    def prefix(kind: str) -> str:
+        return {"take": "", "target": "targets/"}.get(kind) or COLLECTIONS[kind][1]
+
     def has_user_data(self) -> bool:
-        return bool(self.load_recordings() or self.targets())
+        return bool(self.load_recordings() or self.targets() or any(self.items(k) for k in COLLECTIONS))
 
     # ------------------------------------------------- startup / versions ---
     def startup(self, app_version: str) -> str | None:
@@ -156,7 +187,10 @@ class DataStore:
             "format": DATA_FORMAT,
             "app_version": app_version,
             "exported_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "counts": {"recordings": len(recs), "targets": len(tg), "passages": len(self.passages())},
+            "counts": {
+                "recordings": len(recs), "targets": len(tg), "passages": len(self.passages()),
+                **{k: len(self.items(k)) for k in COLLECTIONS},
+            },
         }
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_name(dest.name + ".part")
@@ -166,6 +200,8 @@ class DataStore:
             z.writestr("targets.json", json.dumps(tg, indent=2))
             z.writestr("settings.json", json.dumps(read_json(self.data / "settings.json", {}), indent=2))
             z.writestr("passages.json", json.dumps(self.passages(), indent=2))
+            for kind, (jname, _) in COLLECTIONS.items():
+                z.writestr(jname, json.dumps(self.items(kind), indent=2))
             for f, rel in self._iter_files():
                 # audio is already compressed — store it, deflate the JSON
                 kind = zipfile.ZIP_DEFLATED if f.suffix == ".json" else zipfile.ZIP_STORED
@@ -266,7 +302,7 @@ class DataStore:
             for d in DIRS:
                 if (src / d).is_dir():
                     shutil.copytree(src / d, self.data / d)
-            for j in ("targets.json", "settings.json", "passages.json"):
+            for j in ("targets.json", "settings.json", "passages.json", *(c[0] for c in COLLECTIONS.values())):
                 if (src / j).exists():
                     shutil.copy2(src / j, self.data / j)
             recs = read_json(src / "recordings.json", [])
@@ -352,14 +388,34 @@ class DataStore:
                 texts.add(p["text"].strip())
                 next_p += 1
         self.save_passages(ps)
+        # analysis history + game clips (+ their attempts, re-linked to new clip ids)
+        clip_ids: dict[int, int] = {}
+        for kind in ("lab", "clip", "attempt"):
+            items = self.items(kind)
+            seen_k = {fp for i in items if (fp := self._fingerprint(self.data, i))}
+            next_k = max((i["id"] for i in items), default=0) + 1
+            for e in read_json(src / COLLECTIONS[kind][0], []):
+                if kind == "attempt":
+                    if e.get("clip_id") not in clip_ids:
+                        continue
+                    e = dict(e, clip_id=clip_ids[e["clip_id"]])
+                fp = self._fingerprint(src, e)
+                if fp and fp in seen_k:
+                    if kind == "clip":  # same clip already here: map onto it
+                        clip_ids[e["id"]] = next(
+                            (i["id"] for i in items if self._fingerprint(self.data, i) == fp), e["id"])
+                    skipped += 1
+                    continue
+                if kind == "clip":
+                    clip_ids[e["id"]] = next_k
+                items.append(self._copy_entry(src, e, next_k, COLLECTIONS[kind][1]))
+                seen_k.add(fp)
+                next_k += 1
+            self.save_items(kind, items)
         return {"added_recordings": added_r, "added_targets": added_t, "skipped": skipped}
 
     # --------------------------------------------------------------- trash ---
-    def to_trash(self, kind: str, entry: dict) -> str:
-        """Move a removed take/target's files into .trash/ instead of deleting."""
-        name = f"{now_stamp()}-{kind}-{entry['id']}"
-        box = self.trash / name
-        box.mkdir(parents=True, exist_ok=True)
+    def _move_files(self, entry: dict, box: Path) -> None:
         for key in ("audio", "original", "detail"):
             rel = entry.get(key)
             if rel and (self.data / rel).exists():
@@ -371,7 +427,20 @@ class DataStore:
                     # Windows: a file that's still being played can't be moved.
                     # Keep a copy in the trash; the original is left in place.
                     shutil.copy2(self.data / rel, dest)
-        write_json(box / "entry.json", {"kind": kind, "entry": entry})
+
+    def to_trash(self, kind: str, entry: dict, children: list[tuple[str, dict]] | None = None) -> str:
+        """Move a removed item's files into .trash/ instead of deleting. `children`
+        (e.g. a game clip's attempts) travel in the same box and come back with it."""
+        name = f"{now_stamp()}-{kind}-{entry['id']}"
+        box = self.trash / name
+        box.mkdir(parents=True, exist_ok=True)
+        self._move_files(entry, box)
+        for _k, child in children or []:
+            self._move_files(child, box)
+        write_json(box / "entry.json", {
+            "kind": kind, "entry": entry,
+            "children": [{"kind": k, "entry": c} for k, c in children or []],
+        })
         return name
 
     def list_trash(self) -> list[dict]:
@@ -398,12 +467,8 @@ class DataStore:
         if not meta:
             raise FileNotFoundError(name)
         kind, entry = meta["kind"], meta["entry"]
-        if kind == "take":
-            items = self.load_recordings()
-            prefix = ""
-        else:
-            items = self.targets()
-            prefix = "targets/"
+        items = self.items(kind)
+        prefix = self.prefix(kind)
         fp = self._fingerprint(box, entry)
         if fp:  # already back (e.g. via a backup restore)? don't duplicate it
             for i in items:
@@ -414,9 +479,14 @@ class DataStore:
         restored = self._copy_entry(box, entry, new_id, prefix)
         items.append(restored)
         items.sort(key=lambda i: i["id"])
-        if kind == "take":
-            self.save_recordings(items)
-        else:
-            self.save_targets(items)
+        self.save_items(kind, items)
+        for child in meta.get("children", []):
+            ck, ce = child["kind"], dict(child["entry"])
+            if ck == "attempt":
+                ce["clip_id"] = new_id
+            citems = self.items(ck)
+            cid = max((i["id"] for i in citems), default=0) + 1
+            citems.append(self._copy_entry(box, ce, cid, self.prefix(ck)))
+            self.save_items(ck, citems)
         shutil.rmtree(box, ignore_errors=True)
         return restored

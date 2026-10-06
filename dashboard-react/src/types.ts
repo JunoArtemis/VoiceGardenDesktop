@@ -18,6 +18,10 @@ export interface Formants {
   f1_hz: number | null;
   f2_hz: number | null;
   f3_hz: number | null;
+  /** formant-tracker ceiling the headline values came from */
+  ceiling_hz?: number;
+  /** medians at each ceiling, for like-for-like comparisons between clips */
+  by_ceiling?: Record<string, { f1_hz: number | null; f2_hz: number | null; f3_hz: number | null }>;
 }
 
 export interface VoiceQuality {
