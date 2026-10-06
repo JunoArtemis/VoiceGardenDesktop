@@ -82,8 +82,9 @@ export function WaveformPlayer({ src, duration, downloadName }: PlayerProps) {
   );
 
   if (!src) return null;
-  const url = `${import.meta.env.BASE_URL}${src}`;
-  const ext = src.split(".").pop() || "m4a";
+  // blob:/http(s): URLs (e.g. a just-recorded clip) are used as they are
+  const url = /^(blob:|https?:|data:)/.test(src) ? src : `${import.meta.env.BASE_URL}${src}`;
+  const ext = /^(blob:|data:)/.test(src) ? "webm" : src.split(".").pop() || "m4a";
 
   return (
     <div className="player">

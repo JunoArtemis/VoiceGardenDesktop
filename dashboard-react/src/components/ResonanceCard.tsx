@@ -7,9 +7,11 @@ import type { MetricKey } from "../metrics";
 interface ResonanceCardProps {
   r: Recording;
   onExpand?: (key: MetricKey, rect: DOMRect) => void;
+  /** raw numbers only — no summary / advice (Analyze tab) */
+  neutral?: boolean;
 }
 
-export function ResonanceCard({ r, onExpand }: ResonanceCardProps) {
+export function ResonanceCard({ r, onExpand, neutral = false }: ResonanceCardProps) {
   const f = r.formants;
   const z2 = zoneOf(F2_ZONES, f.f2_hz);
   const z3 = zoneOf(F3_ZONES, f.f3_hz);
@@ -45,7 +47,7 @@ export function ResonanceCard({ r, onExpand }: ResonanceCardProps) {
   return (
     <div className="stat resonance">
       <p className="res-desc">
-        Formants are your voice's <b>brightness / vocal-tract size</b>. Think of
+        Formants are {neutral ? "a" : "your"} voice's <b>brightness / vocal-tract size</b>. Think of
         pitch as <i>which note</i> you sing, and resonance as{" "}
         <i>the size of the room</i> it echoes in. Higher = a smaller, brighter,
         lighter space (reads feminine). Measured as the <b>median over your vowel
@@ -72,12 +74,14 @@ export function ResonanceCard({ r, onExpand }: ResonanceCardProps) {
         metricKey="f3"
         onExpand={onExpand}
       />
-      <div className="res-summary">
-        <Note id="note.resonance">{summary}</Note>
-      </div>
+      {!neutral && (
+        <div className="res-summary">
+          <Note id="note.resonance">{summary}</Note>
+        </div>
+      )}
       <div className="res-f1">
         ℹ️ <b>F1 = {fmt(f.f1_hz)} Hz.</b> This one mostly reflects which{" "}
-        <i>vowel</i> you're on (mouth openness), so it's not a reliable gender
+        <i>vowel</i> {neutral ? "is being spoken" : "you're on"} (mouth openness), so it's not a reliable gender
         cue by itself — shown for completeness.
       </div>
     </div>

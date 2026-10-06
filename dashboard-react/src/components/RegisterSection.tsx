@@ -7,14 +7,14 @@ import { RichText } from "./RichText";
 // its heavy detail JSON from the annotations context (loaded once there), and
 // shows the pitch contour, register-stability stats, and the phrase-boundary
 // breakdown (where the voice falls out of register).
-export function RegisterSection() {
+export function RegisterSection({ neutral = false }: { neutral?: boolean } = {}) {
   const { recording, detail } = useAnnotations();
   const reg = recording.register;
 
   if (!reg || !detail)
     return (
       <div className="empty">
-        no register data for this take yet 🌱
+        no register data for this {neutral ? "clip" : "take"} yet 🌱
         <br />
         re-run the analyzer to generate it
       </div>
@@ -32,7 +32,7 @@ export function RegisterSection() {
     <div className="register">
       <p className="res-desc">
         Pitch isn't just an average — it's a <b>contour</b> that moves through every phrase. This
-        shows where your voice <b>falls out of register</b> (crashes below {reg.floor_hz} Hz, back
+        shows where {neutral ? "the" : "your"} voice <b>falls out of register</b> (crashes below {reg.floor_hz} Hz, back
         toward chest voice). The{" "}
         <span style={{ color: "#5e7fb8", fontWeight: 700 }}>blue stretches</span> are the drops;
         watch where they cluster.
@@ -65,7 +65,7 @@ export function RegisterSection() {
             <small> %</small>
           </div>
           <div className="sub">
-            of your {reg.n_phrases} phrases ended <i>in</i> register (didn't trail off down low)
+            of {neutral ? "the" : "your"} {reg.n_phrases} phrases ended <i>in</i> register (didn't trail off down low)
           </div>
         </div>
 
@@ -108,6 +108,7 @@ export function RegisterSection() {
             );
           })}
         </div>
+        {!neutral && (
         <div className="res-summary" style={{ marginTop: 14, background: FEM + "22" }}>
           <Note id="note.register">
             <RichText>
@@ -117,6 +118,7 @@ export function RegisterSection() {
             </RichText>
           </Note>
         </div>
+        )}
       </div>
     </div>
   );

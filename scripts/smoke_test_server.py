@@ -81,11 +81,28 @@ def main() -> int:
             assert 120 < pitch < 260, pitch
             assert entry["register"]["n_phrases"] > 0
 
+            def post(url: str, fields: dict[str, str]) -> dict:
+                body, ctype = multipart(fields, "file", SAMPLE)
+                req = urllib.request.Request(f"{base}{url}", data=body, headers={"Content-Type": ctype})
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    return json.load(r)
+
+            lab = post("/api/lab", {"name": "ci one-off"})
+            print("analyze tab:", lab["id"], lab["pitch"]["mean_hz"])
+            clip = post("/api/mimic/clips", {"name": "ci clip", "start": "0.2", "end": "2.0"})
+            assert abs(clip["duration_s"] - 1.8) < 0.1, clip["duration_s"]
+            att = post(f"/api/mimic/clips/{clip['id']}/attempts", {})
+            # attempts are conformed to exactly the clip's length
+            assert abs(att["duration_s"] - clip["duration_s"]) < 0.03, (att["duration_s"], clip["duration_s"])
+            print("mimic:", clip["duration_s"], att["duration_s"])
+
             out = Path(tmp) / "export.zip"
             with urllib.request.urlopen(f"{base}/api/export", timeout=60) as r:
                 out.write_bytes(r.read())
             names = zipfile.ZipFile(out).namelist()
             assert "manifest.json" in names and any(n.startswith("audio/") for n in names), names
+            assert "lab.json" in names and "mimic_attempts.json" in names, names
+            assert any(n.startswith("mimic/attempts/") for n in names), names
             print("export ok:", len(names), "files")
         finally:
             proc.terminate()

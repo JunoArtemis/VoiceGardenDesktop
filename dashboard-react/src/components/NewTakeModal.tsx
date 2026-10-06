@@ -1,23 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { uploadTake, uploadTarget } from "../api";
-import type { Passage, Recording, TargetVoice } from "../types";
+import { uploadLab, uploadTake, uploadTarget } from "../api";
+import type { LabEntry, Passage, Recording, TargetVoice } from "../types";
 import { PassagePicker } from "./PassagePicker";
+import { AUDIO_ACCEPT as ACCEPT, extFor, micErrorText, openMic, pickMime } from "../mic";
 
 // "Plant a new take" — record straight from the mic or upload a file, then the
-// local server analyzes it. The same dialog adds a TARGET voice (mode="target").
+// local server analyzes it. The same dialog adds a TARGET voice (mode="target")
+// and a one-off clip for the Analyze tab (mode="lab").
 
-type Mode = "take" | "target";
+type Mode = "take" | "target" | "lab";
 type Tab = "record" | "upload";
-
-const ACCEPT =
-  "audio/*,video/mp4,video/quicktime,.m4a,.mp3,.wav,.flac,.ogg,.oga,.opus,.webm,.aac,.aiff,.aif,.caf,.wma,.mp4,.mov,.3gp,.amr";
-
-function pickMime(): string {
-  const prefs = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
-  for (const m of prefs) if (typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m)) return m;
-  return "";
-}
-const extFor = (mime: string) => (mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm");
 
 export function NewTakeModal({
   mode,
@@ -27,10 +19,10 @@ export function NewTakeModal({
 }: {
   mode: Mode;
   onClose: () => void;
-  onDone: (entry: Recording | TargetVoice) => void;
+  onDone: (entry: Recording | TargetVoice | LabEntry) => void;
   suggestedLabel?: string;
 }) {
-  const [tab, setTab] = useState<Tab>(mode === "target" ? "upload" : "record");
+  const [tab, setTab] = useState<Tab>(mode === "take" ? "record" : "upload");
   const [label, setLabel] = useState(suggestedLabel ?? "");
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -74,11 +66,7 @@ export function NewTakeModal({
   async function startRecording() {
     setError(null);
     try {
-      // Turn OFF the browser's voice processing — noise suppression and auto
-      // gain reshape the spectrum and would skew resonance/weight numbers.
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
-      });
+      const stream = await openMic();
       streamRef.current = stream;
       const mime = pickMime();
       mimeRef.current = mime;
@@ -112,13 +100,7 @@ export function NewTakeModal({
       };
       tick();
     } catch (e) {
-      setError(
-        e instanceof DOMException && e.name === "NotAllowedError"
-          ? /Windows/.test(navigator.userAgent)
-            ? "Microphone access was blocked. In Windows Settings → Privacy & security → Microphone, turn on microphone access and “Let desktop apps access your microphone”, then try again."
-            : "Microphone access was blocked. Allow it in System Settings → Privacy & Security → Microphone, then try again."
-          : `Couldn't start the microphone (${String(e)})`,
-      );
+      setError(micErrorText(e));
       stopStream();
     }
   }
@@ -133,7 +115,7 @@ export function NewTakeModal({
   async function submit() {
     if (!audioToSend) return;
     if (!label.trim()) {
-      setError(mode === "take" ? "Add a few words about what you were practicing." : "Give this voice a name.");
+      setError(mode === "take" ? "Add a few words about what you were practicing." : mode === "lab" ? "Give this clip a name." : "Give this voice a name.");
       return;
     }
     setBusy(true);
@@ -142,7 +124,9 @@ export function NewTakeModal({
       const entry =
         mode === "take"
           ? await uploadTake(audioToSend.data, audioToSend.name, label.trim(), note.trim(), passage)
-          : await uploadTarget(audioToSend.data, audioToSend.name, label.trim(), note.trim());
+          : mode === "lab"
+            ? await uploadLab(audioToSend.data, audioToSend.name, label.trim(), note.trim())
+            : await uploadTarget(audioToSend.data, audioToSend.name, label.trim(), note.trim());
       onDone(entry);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -154,15 +138,17 @@ export function NewTakeModal({
 
   return (
     <div className="ntm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && recState !== "recording" && onClose()}>
-      <div className="ntm" role="dialog" aria-modal="true" aria-label={mode === "take" ? "New take" : "Add a target voice"}>
+      <div className="ntm" role="dialog" aria-modal="true" aria-label={mode === "take" ? "New take" : mode === "lab" ? "Analyze a clip" : "Add a target voice"}>
         <button className="ntm-x" onClick={onClose} disabled={busy || recState === "recording"} aria-label="Close">
           ✕
         </button>
-        <h3>{mode === "take" ? "🌱 Plant a new take" : "🎯 Add a target voice"}</h3>
+        <h3>{mode === "take" ? "🌱 Plant a new take" : mode === "lab" ? "🔬 Analyze a clip" : "🎯 Add a target voice"}</h3>
         <p className="ntm-sub">
           {mode === "take"
             ? "Record the same passage each time, on the same mic, for the fairest comparisons."
-            : "A clip of a voice you'd like to sound more like — a friend, a creator, a recording of yourself on a good day. Clean speech, little music or background noise, 10+ seconds."}
+            : mode === "lab"
+              ? "Any voice clip — a friend, a one-off experiment, something you just want measured. It goes into the Analyze history only: no trends, no coaching."
+              : "A clip of a voice you'd like to sound more like — a friend, a creator, a recording of yourself on a good day. Clean speech, little music or background noise, 10+ seconds."}
         </p>
 
         {mode === "take" && <PassagePicker onChange={setPassage} disabled={busy || recState === "recording"} />}
@@ -238,7 +224,7 @@ export function NewTakeModal({
             <input
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              placeholder={mode === "take" ? "e.g. brighter resonance, lifting phrase endings" : "e.g. Maya's podcast voice"}
+              placeholder={mode === "take" ? "e.g. brighter resonance, lifting phrase endings" : mode === "lab" ? "e.g. Sam reading the rainbow passage" : "e.g. Maya's podcast voice"}
               disabled={busy}
             />
           </label>
@@ -262,7 +248,7 @@ export function NewTakeModal({
             Cancel
           </button>
           <button className="ntm-go" onClick={submit} disabled={!audioToSend || busy || recState === "recording"}>
-            {busy ? "Listening closely…" : mode === "take" ? "Analyze my take 🌸" : "Analyze this voice 🎯"}
+            {busy ? "Listening closely…" : mode === "take" ? "Analyze my take 🌸" : mode === "lab" ? "Analyze 🔬" : "Analyze this voice 🎯"}
           </button>
         </div>
         {busy && <p className="ntm-hint">This usually takes a few seconds.</p>}

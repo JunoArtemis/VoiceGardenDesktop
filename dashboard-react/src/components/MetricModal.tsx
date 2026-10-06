@@ -15,6 +15,8 @@ interface Props {
   // bounding rect of the card that was clicked, for the open animation origin
   origin: DOMRect | null;
   onClose: () => void;
+  /** Analyze tab: the dots are one-off clips, not the user's takes */
+  clipMode?: boolean;
 }
 
 interface Tick {
@@ -77,6 +79,7 @@ export function MetricModal({
   activeId,
   origin,
   onClose,
+  clipMode = false,
 }: Props) {
   const cardRef = useRef<HTMLDivElement>(null);
   // which clip (take or reference) is loaded into the in-modal player
@@ -142,14 +145,14 @@ export function MetricModal({
       return {
         v,
         pct: toPct(v),
-        label: `#${r.id}`,
+        label: clipMode ? (r.label.length > 14 ? `${r.label.slice(0, 13)}…` : r.label) : `#${r.id}`,
         kind: "take" as const,
         active: r.id === activeId,
         lane: 0,
         key: `take-${r.id}`,
         audio: r.audio ?? undefined,
-        playTitle: `take #${r.id} — ${r.label}`,
-        downloadName: `voice-take-${r.id}`,
+        playTitle: clipMode ? r.label : `take #${r.id} — ${r.label}`,
+        downloadName: clipMode ? `voice-clip-${r.id}` : `voice-take-${r.id}`,
       };
     })
     .filter(Boolean) as Tick[];
@@ -412,7 +415,7 @@ export function MetricModal({
 
         <div className="mm-legend">
           <span>
-            <i className="mm-key mm-key-take" /> your takes
+            <i className="mm-key mm-key-take" /> {clipMode ? "this clip" : "your takes"}
           </span>
           {targetTicks.length > 0 && (
             <span>

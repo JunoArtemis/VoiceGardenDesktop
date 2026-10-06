@@ -19,6 +19,14 @@ const describe = (name: string) =>
         ? "made by you"
         : "backup";
 
+const TRASH_KIND: Record<string, string> = {
+  take: "take",
+  target: "target",
+  lab: "analyzed clip",
+  clip: "mimic clip (with its attempts)",
+  attempt: "mimic attempt",
+};
+
 export function DataPanel({ onChanged, version }: { onChanged: () => void; version: number }) {
   const [health, setHealth] = useState<api.Health | null>(null);
   const [backups, setBackups] = useState<api.BackupInfo[]>([]);
@@ -42,9 +50,12 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
       `${r.added_recordings} take${r.added_recordings === 1 ? "" : "s"}`,
       `${r.added_targets} target voice${r.added_targets === 1 ? "" : "s"}`,
     ];
+    if (r.added_lab) parts.push(`${r.added_lab} analyzed clip${r.added_lab === 1 ? "" : "s"}`);
+    if (r.added_clips) parts.push(`${r.added_clips} mimic clip${r.added_clips === 1 ? "" : "s"}`);
+    if (r.added_attempts) parts.push(`${r.added_attempts} mimic attempt${r.added_attempts === 1 ? "" : "s"}`);
     setMsg({
       ok: true,
-      text: `${what}: ${r.mode === "replace" ? "loaded" : "added"} ${parts.join(" and ")}${
+      text: `${what}: ${r.mode === "replace" ? "loaded" : "added"} ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]}${
         r.skipped ? ` · ${r.skipped} already here, skipped` : ""
       }.${r.backup ? " Your previous data was backed up first." : ""}`,
     });
@@ -222,7 +233,7 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
             {trash.map((t) => (
               <li key={t.name}>
                 <span>
-                  {t.kind === "take" ? "take" : "target"} #{t.id} · {t.label} <span className="cap">{t.date}</span>
+                  {TRASH_KIND[t.kind] ?? t.kind} #{t.id} · {t.label} <span className="cap">{t.date}</span>
                 </span>
                 <button
                   onClick={() =>

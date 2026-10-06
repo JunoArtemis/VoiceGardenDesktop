@@ -1,7 +1,7 @@
 // Thin client for the local Voice Garden server (server.py). When the app runs
 // as plain static files (no server), `health()` fails and the UI hides the
 // "add a take" features instead of breaking.
-import type { Passage, Recording, Settings, TargetVoice } from "./types";
+import type { RecordingDetail, LabEntry, MimicAttempt, MimicClip, Passage, Recording, Settings, TargetVoice } from "./types";
 
 const base = () => `${import.meta.env.BASE_URL}api`;
 
@@ -117,6 +117,9 @@ export interface ImportResult {
   mode: "merge" | "replace";
   added_recordings: number;
   added_targets: number;
+  added_lab?: number;
+  added_clips?: number;
+  added_attempts?: number;
   skipped: number;
   backup: string | null;
 }
@@ -141,7 +144,7 @@ export const restoreBackup = (name: string) =>
 
 export interface TrashItem {
   name: string;
-  kind: "take" | "target";
+  kind: "take" | "target" | "lab" | "clip" | "attempt";
   label: string;
   date: string;
   id: number;
@@ -167,3 +170,66 @@ export interface ReanalysisStatus {
 }
 export const getReanalysis = () =>
   fetch(`${base()}/reanalysis`, { cache: "no-store" }).then((r) => json<ReanalysisStatus>(r));
+
+// ------------------------------------------------ Analyze tab (one-off clips)
+export const listLab = () => fetch(`${base()}/lab`, { cache: "no-store" }).then((r) => json<LabEntry[]>(r));
+export function uploadLab(file: Blob, filename: string, name: string, note: string): Promise<LabEntry> {
+  const fd = new FormData();
+  fd.append("file", file, filename);
+  fd.append("name", name);
+  fd.append("note", note);
+  return fetch(`${base()}/lab`, { method: "POST", body: fd }).then((r) => json<LabEntry>(r));
+}
+export const editLab = (id: number, patch: { name?: string; note?: string }) =>
+  sendJson("PATCH", `${base()}/lab/${id}`, patch).then((r) => json<LabEntry>(r));
+export const deleteLab = (id: number) => sendJson("DELETE", `${base()}/lab/${id}`).then((r) => json<unknown>(r));
+export const labToTarget = (id: number) =>
+  sendJson("POST", `${base()}/lab/${id}/to-target`).then((r) => json<TargetVoice>(r));
+
+// ---------------------------------------------------------------- Mimic game
+export const listClips = () =>
+  fetch(`${base()}/mimic/clips`, { cache: "no-store" }).then((r) => json<MimicClip[]>(r));
+export function uploadClip(
+  file: Blob,
+  filename: string,
+  fields: { name: string; transcript: string; start?: number; end?: number },
+): Promise<MimicClip> {
+  const fd = new FormData();
+  fd.append("file", file, filename);
+  fd.append("name", fields.name);
+  fd.append("transcript", fields.transcript);
+  if (fields.start !== undefined) fd.append("start", fields.start.toFixed(3));
+  if (fields.end !== undefined) fd.append("end", fields.end.toFixed(3));
+  return fetch(`${base()}/mimic/clips`, { method: "POST", body: fd }).then((r) => json<MimicClip>(r));
+}
+export const editClip = (id: number, patch: { name?: string; transcript?: string }) =>
+  sendJson("PATCH", `${base()}/mimic/clips/${id}`, patch).then((r) => json<MimicClip>(r));
+export const deleteClip = (id: number) =>
+  sendJson("DELETE", `${base()}/mimic/clips/${id}`).then((r) => json<unknown>(r));
+export const listAttempts = (clipId?: number) =>
+  fetch(`${base()}/mimic/attempts${clipId != null ? `?clip_id=${clipId}` : ""}`, { cache: "no-store" }).then((r) =>
+    json<MimicAttempt[]>(r),
+  );
+export function uploadAttempt(clipId: number, file: Blob, filename: string): Promise<MimicAttempt> {
+  const fd = new FormData();
+  fd.append("file", file, filename);
+  return fetch(`${base()}/mimic/clips/${clipId}/attempts`, { method: "POST", body: fd }).then((r) =>
+    json<MimicAttempt>(r),
+  );
+}
+export const deleteAttempt = (id: number) =>
+  sendJson("DELETE", `${base()}/mimic/attempts/${id}`).then((r) => json<unknown>(r));
+
+/** Load an entry's heavy analysis JSON (pitch frames + phrases). */
+const detailCache = new Map<string, Promise<RecordingDetail | null>>();
+export function fetchDetail(path: string | undefined): Promise<RecordingDetail | null> {
+  if (!path) return Promise.resolve(null);
+  let p = detailCache.get(path);
+  if (!p) {
+    p = fetch(`${import.meta.env.BASE_URL}${path}`)
+      .then((r) => (r.ok ? (r.json() as Promise<RecordingDetail>) : null))
+      .catch(() => null);
+    detailCache.set(path, p);
+  }
+  return p;
+}

@@ -88,6 +88,21 @@ export interface TargetVoice extends Omit<Recording, "label"> {
   name: string;
 }
 
+// A one-off clip measured in the Analyze tab: never trended, never coached.
+export interface LabEntry extends Omit<Recording, "label"> {
+  name: string;
+}
+
+// A sample clip for the Mimic game (trimmed to ≤ 30 s) and the user's attempts.
+export interface MimicClip extends Omit<Recording, "label"> {
+  name: string;
+  transcript: string;
+}
+export interface MimicAttempt extends Omit<Recording, "label"> {
+  clip_id: number;
+  name: string;
+}
+
 // App settings persisted by the local server (settings.json).
 export interface Settings {
   active_targets: number[];

@@ -101,7 +101,8 @@ export function contourDistance(a: RecordingDetail, b: RecordingDetail): number 
   if (!x.length || !y.length) return null;
   const band = Math.round(0.6 / binS);
   const GAP = 0.6; // DTW step cost (st) when only one of the two is voicing there
-  const MISS = 2.5; // counted in the RMS for those points: missing a voiced bit costs
+  const MISS = 2.5; // semitones; missing (or extra) voicing is costed against this
+  const MISS_TOLERANCE = 0.15; // up to 15% unmatched voicing is free (tracker edges)
   const INF = 1e18;
   const D: number[][] = Array.from({ length: n + 1 }, () => new Array(n + 1).fill(INF));
   const P: [number, number][][] = Array.from({ length: n + 1 }, () => new Array(n + 1));
@@ -127,30 +128,36 @@ export function contourDistance(a: RecordingDetail, b: RecordingDetail): number 
       P[i][j] = from;
     }
   }
-  // walk back the path; RMS over points where at least one is voicing
+  // walk back the path: melody error over points where BOTH are voicing, plus
+  // how much of each clip's voiced time found a voiced partner (coverage)
   let i = n;
   let j = n;
   let sum = 0;
-  let cnt = 0;
   let both = 0;
+  const xHit = new Set<number>();
+  const yHit = new Set<number>();
   while (i > 0 && j > 0) {
     const xi = x[i - 1];
     const yj = y[j - 1];
-    const xv = !Number.isNaN(xi);
-    const yv = !Number.isNaN(yj);
-    if (xv && yv) {
+    if (!Number.isNaN(xi) && !Number.isNaN(yj)) {
       sum += (xi - yj) ** 2;
-      cnt++;
       both++;
-    } else if (xv || yv) {
-      sum += MISS ** 2;
-      cnt++;
+      xHit.add(i - 1);
+      yHit.add(j - 1);
     }
     const p = P[i][j];
     if (!p) break;
     [i, j] = p;
   }
-  return cnt >= 6 && both >= 3 ? Math.sqrt(sum / cnt) : cnt >= 6 ? MISS * 2 : null;
+  const xVoiced = x.filter((v) => !Number.isNaN(v)).length;
+  const yVoiced = y.filter((v) => !Number.isNaN(v)).length;
+  if (xVoiced + yVoiced < 6) return null;
+  if (both < 3) return MISS * 2;
+  const coverage = Math.min(xHit.size / Math.max(1, xVoiced), yHit.size / Math.max(1, yVoiced));
+  // a little mismatch is pitch-tracker edge noise; beyond that, missing (or
+  // extra) voiced stretches count as being MISS·2 semitones off
+  const miss = Math.max(0, 1 - coverage - MISS_TOLERANCE) / (1 - MISS_TOLERANCE);
+  return Math.sqrt(sum / both + (miss * MISS * 2) ** 2);
 }
 
 /** Average pitch movement at phrase ends: last ~150 ms vs the phrase's own

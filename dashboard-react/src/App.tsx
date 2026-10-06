@@ -23,6 +23,8 @@ import { TrendsSection } from "./components/TrendsSection";
 import { Resources } from "./components/Resources";
 import { AutoCoach } from "./coach/CoachPanel";
 import { DataPanel } from "./components/DataPanel";
+import { AnalyzeTab } from "./components/AnalyzeTab";
+import { MimicTab } from "./mimic/MimicTab";
 import * as api from "./api";
 import {
   AnnotationsProvider,
@@ -40,7 +42,31 @@ import {
   BulbIcon,
 } from "./components/icons";
 
+type TabKey = "garden" | "analyze" | "mimic";
+const TABS: { key: TabKey; label: string; emoji: string }[] = [
+  { key: "garden", label: "Garden", emoji: "🌷" },
+  { key: "analyze", label: "Analyze", emoji: "🔬" },
+  { key: "mimic", label: "Mimic", emoji: "🎭" },
+];
+const readTab = (): TabKey => {
+  const h = window.location.hash.replace(/^#\/?/, "");
+  return h === "analyze" || h === "mimic" ? h : "garden";
+};
+
 export function App() {
+  const [tab, setTab] = useState<TabKey>(readTab);
+  useEffect(() => {
+    const on = () => setTab(readTab());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  const goTab = (t: TabKey) => {
+    if (t !== tab) {
+      window.location.hash = t === "garden" ? "" : `/${t}`;
+      setTab(t);
+      window.scrollTo({ top: 0 });
+    }
+  };
   const [recordings, setRecordings] = useState<Recording[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -104,6 +130,7 @@ export function App() {
           } else if (wasRunning) {
             loadRecordings();
             loadTargets();
+            setDataVersion((v) => v + 1);
           }
         })
         .catch(() => {});
@@ -175,6 +202,7 @@ export function App() {
   // after an import / restore / undelete: reload everything
   const reloadAll = () => {
     setSelectedId(null);
+    setDataVersion((v) => v + 1);
     loadRecordings();
     loadTargets();
     api.getSettings().then((s) => setActiveTargetIds(s.active_targets)).catch(() => {});
@@ -187,13 +215,13 @@ export function App() {
           <TulipIcon title="Voice Garden" /> Voice Garden
         </h1>
         <p>a cozy place to watch your voice bloom 🌱✨</p>
-        {active && (
+        {tab === "garden" && active && (
           <div className="latest-banner">
             🌸 <b>#{active.id}</b> &middot; {active.label} &middot;{" "}
             <span style={{ color: "#9d8ba8" }}>{active.date}</span>
           </div>
         )}
-        {apiOk && (
+        {tab === "garden" && apiOk && (
           <div className="hero-actions">
             <button className="ntm-go" onClick={() => setAdding("take")}>
               🌱 New take
@@ -205,6 +233,20 @@ export function App() {
         )}
       </header>
 
+      <nav className="tabbar" role="tablist" aria-label="Sections">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            role="tab"
+            aria-selected={tab === t.key}
+            className={tab === t.key ? "on" : ""}
+            onClick={() => goTab(t.key)}
+          >
+            <span aria-hidden>{t.emoji}</span> {t.label}
+          </button>
+        ))}
+      </nav>
+
       {reanalysis?.running && (
         <div className="reanalysis-banner" role="status">
           🔬 Updating your earlier takes with improved noise filtering…{" "}
@@ -215,6 +257,25 @@ export function App() {
         </div>
       )}
 
+      {tab === "analyze" && (
+        <AnalyzeTab
+          takes={R}
+          references={references}
+          apiOk={apiOk}
+          version={dataVersion}
+          onDataChanged={() => setDataVersion((v) => v + 1)}
+          onTargetsChanged={() => {
+            loadTargets();
+            api.getSettings().then((s) => setActiveTargetIds(s.active_targets)).catch(() => {});
+          }}
+        />
+      )}
+
+      {tab === "mimic" && (
+        <MimicTab apiOk={apiOk} version={dataVersion} onDataChanged={() => setDataVersion((v) => v + 1)} />
+      )}
+
+      {tab === "garden" && (<>
       {error && (
         <div className="empty">
           couldn't load recordings 🌧️
@@ -525,13 +586,17 @@ export function App() {
         </section>
       )}
 
+      </>)}
+
       {/* 💡 Cheat sheet */}
+      {tab !== "mimic" && (
       <section>
         <h2 className="section-title">
           <BulbIcon /> What do these mean?
         </h2>
         <CheatSheet />
       </section>
+      )}
 
       {apiOk && (
         <section>

@@ -319,7 +319,9 @@ class DataStore:
             raise
         finally:
             shutil.rmtree(aside, ignore_errors=True)
-        return {"added_recordings": len(recs), "added_targets": len(self.targets()), "skipped": 0}
+        return {"added_recordings": len(recs), "added_targets": len(self.targets()),
+                "added_lab": len(self.items("lab")), "added_clips": len(self.items("clip")),
+                "added_attempts": len(self.items("attempt")), "skipped": 0}
 
     @staticmethod
     def _fingerprint(base: Path, entry: dict) -> str | None:
@@ -390,6 +392,7 @@ class DataStore:
         self.save_passages(ps)
         # analysis history + game clips (+ their attempts, re-linked to new clip ids)
         clip_ids: dict[int, int] = {}
+        added_k = {"lab": 0, "clip": 0, "attempt": 0}
         for kind in ("lab", "clip", "attempt"):
             items = self.items(kind)
             seen_k = {fp for i in items if (fp := self._fingerprint(self.data, i))}
@@ -411,8 +414,10 @@ class DataStore:
                 items.append(self._copy_entry(src, e, next_k, COLLECTIONS[kind][1]))
                 seen_k.add(fp)
                 next_k += 1
+                added_k[kind] += 1
             self.save_items(kind, items)
-        return {"added_recordings": added_r, "added_targets": added_t, "skipped": skipped}
+        return {"added_recordings": added_r, "added_targets": added_t, "added_lab": added_k["lab"],
+                "added_clips": added_k["clip"], "added_attempts": added_k["attempt"], "skipped": skipped}
 
     # --------------------------------------------------------------- trash ---
     def _move_files(self, entry: dict, box: Path) -> None:

@@ -336,7 +336,8 @@ The app no longer *needs* an agent. Pieces:
   `Resources`. Target voices also appear as lavender ◆ in `MetricModal`. Lavender `#b6a2f0`
   = target. Never blue.
 - **Data safety (`datastore.py`):** all user data is in ONE folder (whitelist: the
-  `recordings/targets/settings/passages.json` files + `audio/ analysis/ originals/ targets/`).
+  `recordings/targets/settings/passages/lab/mimic_clips/mimic_attempts.json` files +
+  `audio/ analysis/ originals/ targets/ lab/ mimic/`).
   `data_version.json` holds the data format (`DATA_FORMAT`) plus the last app version. Put
   future schema migrations in `DataStore.startup()`, and never break reading older data. A
   backup zip (`backups/auto-…`) is written when the app version changes and before every
@@ -365,6 +366,42 @@ The app no longer *needs* an agent. Pieces:
 - **Reading passages:** `passages.json` (seeded with the public-domain "North Wind and the
   Sun"), default in `settings.default_passage`. Takes store `passage_id`/`passage_name`.
   UI in `PassagePicker.tsx`.
+- **Tabs** (`App.tsx`, hash routes `#/analyze`, `#/mimic`; Garden is the default). The
+  Garden is everything above. The other two never touch takes, trends or the coach.
+- **🔬 Analyze tab (`components/AnalyzeTab.tsx`):** one-off clips go to the `lab` collection
+  (`lab.json` + `lab/audio|analysis|originals/`), via `/api/lab` (POST, PATCH, DELETE →
+  trash, `POST /api/lab/{id}/to-target` copies one into targets). The tab shows the same
+  stat cards, but with neutral sub-text: `ResonanceCard`/`RegisterSection` take `neutral`,
+  which hides the advice notes, and `AnnotationsProvider noAnnotations` skips
+  `entries/NNN.tsx`, since lab ids aren't take ids. The zone colours stay (the user's
+  choice). `MetricModal clipMode` labels dots with the clip name. It also has a side-by-side
+  table with any lab clip or take, with differences shown as plain numbers.
+- **🎭 Mimic tab (`src/mimic/`):** collections `clip` (`mimic_clips.json`,
+  `mimic/clips/…`) and `attempt` (`mimic_attempts.json`, `mimic/attempts/…`, each with
+  `clip_id`).
+  - **Uploads:** `POST /api/mimic/clips` takes start/end and trims to a mono 44.1 kHz WAV
+    (`analyze.prepare_wav`, max 30 s). `POST /api/mimic/clips/{id}/attempts` pads or cuts
+    the attempt to **exactly** the clip's duration.
+  - **Deleting** a clip trashes its attempts in the same trash box. Restoring brings them
+    back re-linked, and merge-import remaps `clip_id`.
+  - **UI:** `ClipEditor` (wavesurfer regions trim; transcript typed while listening,
+    Ctrl/Alt+Space toggles playback). `GameStage` (3-2-1 count-in with WebAudio beeps,
+    MediaRecorder, the sample plays muted so its cursor is the playhead, unless
+    "play along" is on; end countdown; auto-stop at duration + 0.25 s). `Results`
+    (`DualPlayer`: sample / you / both with a balance slider; `ContourOverlay`; part rows).
+  - **Scoring (`score.ts`):** client-side, from the two detail JSONs. There are 8 equal
+    parts with `closeness = 100·2^-(Δ/tol)²`: pitch (st), liveliness, shape, F2, F3, weight,
+    clarity and endings.
+    - Shape is a DTW (±0.6 s band, 50 ms bins, semitones vs each speaker's median) RMS,
+      plus a coverage penalty for unmatched voicing beyond 15%.
+    - F2/F3 are compared at the sample's formant ceiling (`formants.by_ceiling`), because
+      a short clip can flip ceilings between versions.
+    - Loudness is shown but not scored.
+    - Validation: identical audio through the browser mic path scores 98–99; ±3 st scores
+      ~82; other speakers score 32–36.
+  - **Speech-to-text** is not implemented. faster-whisper/Vosk models are a separate
+    download, which was blocked when this was built. A transcript is optional; it's only
+    shown as the script.
 - **Desktop:** `desktop/main.js` (Electron) spawns the server (a PyInstaller binary from
   `voice-garden-server.spec` when packaged; `uv run server.py` in dev) on port 47615 when
   free, and only grants the microphone permission. `build-mac-app.command` builds,
@@ -420,6 +457,9 @@ the top sections + which annotation file loads.
     inline-emoji system: `emojiMap.tsx` (emoji→icon registry) + `RichText.tsx` (the scanner);
     `WaveformPlayer.tsx` (themed wavesurfer player — see Recording player above); and
     **`MetricModal.tsx`** (the reference-comparison modal — see its section above).
+  - `src/components/AnalyzeTab.tsx`, `src/mimic/` (`MimicTab`, `GameStage`, `ClipEditor`,
+    `Results`, `score.ts`, `useWave.ts`), `src/mic.ts` (shared mic helpers) — the Analyze
+    and Mimic tabs (see Standalone mode).
   - `src/annotations/` — `AnnotationsProvider` (context + `Note`/`Region`), `lib/`
     (reusable), `entries/` (per-recording, authored by you).
 - `/tmp/vctk-ref/audio/` — **NOT in the repo.** The downloaded VCTK American clips used to

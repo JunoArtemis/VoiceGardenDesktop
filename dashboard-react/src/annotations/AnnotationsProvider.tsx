@@ -43,8 +43,11 @@ export function AnnotationsProvider({
   children,
   initialDetail = null,
   initialAnn = null,
+  noAnnotations = false,
 }: {
   recording: Recording;
+  /** skip the per-take annotation modules (ids of one-off clips aren't take ids) */
+  noAnnotations?: boolean;
   children: ReactNode;
   // Optional pre-loaded data — lets callers (e.g. tests or static previews)
   // inject the detail/annotations synchronously instead of fetching. When
@@ -76,7 +79,7 @@ export function AnnotationsProvider({
 
   useEffect(() => {
     const key = `./entries/${String(recording.id).padStart(3, "0")}.tsx`;
-    const loader = entries[key];
+    const loader = noAnnotations ? undefined : entries[key];
     // No entry module: fall back to the injected annotations (null in the
     // app — clears any stale annotations; non-null only when pre-loaded).
     if (!loader) {
@@ -92,7 +95,7 @@ export function AnnotationsProvider({
     return () => {
       alive = false;
     };
-  }, [recording.id, initialAnn]);
+  }, [recording.id, initialAnn, noAnnotations]);
 
   return (
     <AnnCtx.Provider value={{ recording, detail, ann }}>
