@@ -107,13 +107,35 @@ export function App() {
     loadTargets();
     api.health().then((ok) => {
       setApiOk(ok);
-      if (ok) api.getSettings().then((s) => setActiveTargetIds(s.active_targets)).catch(() => {});
+      if (ok)
+        api
+          .getSettings()
+          .then((s) => {
+            setActiveTargetIds(s.active_targets);
+            setFloorHz(s.register_floor);
+          })
+          .catch(() => {});
     });
   }, [loadRecordings, loadTargets]);
 
   // after an analysis upgrade the server re-measures older takes in the
   // background — show progress, then reload so every take uses the new numbers
   const [reanalysis, setReanalysis] = useState<api.ReanalysisStatus | null>(null);
+  // the register floor (Hz): changing it re-scores every take from saved pitch frames
+  const [floorHz, setFloorHz] = useState<number | null>(null);
+  const [floorBusy, setFloorBusy] = useState(false);
+  const changeFloor = (hz: number) => {
+    setFloorBusy(true);
+    api
+      .putSettings({ register_floor: hz })
+      .then((s) => {
+        setFloorHz(s.register_floor);
+        return Promise.all([loadRecordings(), loadTargets()]);
+      })
+      .then(() => setDataVersion((v) => v + 1))
+      .catch(() => {})
+      .finally(() => setFloorBusy(false));
+  };
   useEffect(() => {
     if (!apiOk) return;
     let alive = true;
@@ -249,11 +271,17 @@ export function App() {
 
       {reanalysis?.running && (
         <div className="reanalysis-banner" role="status">
-          🔬 Updating your earlier takes with improved noise filtering…{" "}
+          {reanalysis.task === "register"
+            ? "🎚️ Updating register & phrase-arc numbers for your saved clips…"
+            : "🔬 Updating your earlier takes with improved noise filtering…"}{" "}
           <b>
             {reanalysis.done} / {reanalysis.total}
           </b>{" "}
-          <span>(a backup was saved first — you can keep using the app)</span>
+          <span>
+            {reanalysis.task === "register"
+              ? "(from the saved pitch data — nothing is re-recorded)"
+              : "(a backup was saved first — you can keep using the app)"}
+          </span>
         </div>
       )}
 
@@ -499,7 +527,11 @@ export function App() {
                 · where your voice holds vs. falls out of register
               </span>
             </h2>
-            <RegisterSection />
+            <RegisterSection
+              floor={apiOk && floorHz != null ? { value: floorHz, busy: floorBusy, onChange: changeFloor } : undefined}
+              prev={prevOfActive}
+              references={references}
+            />
           </section>
 
           <Region id="region.afterRegister" />

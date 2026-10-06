@@ -1,4 +1,7 @@
+import { useEffect, useRef, useState } from "react";
+import type { Recording, ReferenceVoice } from "../types";
 import { MASC, FEM, fmt } from "../zones";
+import { PhraseArc } from "./PhraseArc";
 import { ContourChart } from "./ContourChart";
 import { useAnnotations, Note } from "../annotations/AnnotationsProvider";
 import { RichText } from "./RichText";
@@ -7,7 +10,67 @@ import { RichText } from "./RichText";
 // its heavy detail JSON from the annotations context (loaded once there), and
 // shows the pitch contour, register-stability stats, and the phrase-boundary
 // breakdown (where the voice falls out of register).
-export function RegisterSection({ neutral = false }: { neutral?: boolean } = {}) {
+export const DEFAULT_FLOOR = 165;
+
+/** Register-floor slider: commits when you let go, then every take is re-scored
+ *  from its saved pitch frames. */
+function FloorControl({ value, busy, onChange }: { value: number; busy: boolean; onChange: (hz: number) => void }) {
+  const [v, setV] = useState(value);
+  const dragging = useRef(false);
+  useEffect(() => setV(value), [value]);
+  // keyboard / small nudges: commit after a short pause; dragging commits on release
+  useEffect(() => {
+    if (v === value || dragging.current) return;
+    const t = window.setTimeout(() => onChange(v), 700);
+    return () => window.clearTimeout(t);
+  }, [v, value, onChange]);
+  return (
+    <div className="floor-ctl">
+      <label>
+        <span>
+          Register floor <b>{v} Hz</b>
+        </span>
+        <input
+          type="range"
+          min={120}
+          max={210}
+          step={5}
+          value={v}
+          onChange={(e) => setV(Number(e.target.value))}
+          onPointerDown={() => (dragging.current = true)}
+          onPointerUp={() => {
+            dragging.current = false;
+            if (v !== value) onChange(v);
+          }}
+          aria-label="Register floor in Hz"
+        />
+      </label>
+      <span className="floor-note">
+        {busy
+          ? "re-scoring your takes…"
+          : "the pitch you count as “falling out of register” · 165 Hz is roughly where voices start to read feminine"}
+        {!busy && value !== DEFAULT_FLOOR && (
+          <button className="chip-btn" onClick={() => onChange(DEFAULT_FLOOR)}>
+            reset to {DEFAULT_FLOOR}
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+export function RegisterSection({
+  neutral = false,
+  floor,
+  prev,
+  references,
+}: {
+  neutral?: boolean;
+  /** Garden only: the adjustable floor */
+  floor?: { value: number; busy: boolean; onChange: (hz: number) => void };
+  prev?: Recording | null;
+  references?: ReferenceVoice[];
+} = {}) {
   const { recording, detail } = useAnnotations();
   const reg = recording.register;
 
@@ -28,12 +91,18 @@ export function RegisterSection({ neutral = false }: { neutral?: boolean } = {})
   ];
   const worst = [...positions].sort((a, b) => (b.v ?? 0) - (a.v ?? 0))[0];
 
+  const creaky = reg.creaky_endings ?? 0;
+  const tiny = (worst.v ?? 0) < 5;
+  const dEnd =
+    prev?.register?.ending_hz != null && reg.ending_hz != null ? Math.round(reg.ending_hz - prev.register.ending_hz) : null;
+
   return (
     <div className="register">
+      {floor && <FloorControl {...floor} />}
       <p className="res-desc">
         Pitch isn't just an average — it's a <b>contour</b> that moves through every phrase. This
-        shows where {neutral ? "the" : "your"} voice <b>falls out of register</b> (crashes below {reg.floor_hz} Hz, back
-        toward chest voice). The{" "}
+        shows where {neutral ? "the" : "your"} voice <b>falls out of register</b> (dips below the{" "}
+        {reg.floor_hz} Hz floor). The{" "}
         <span style={{ color: "#5e7fb8", fontWeight: 700 }}>blue stretches</span> are the drops;
         watch where they cluster.
       </p>
@@ -41,6 +110,45 @@ export function RegisterSection({ neutral = false }: { neutral?: boolean } = {})
       <div className="contour-card">
         <ContourChart detail={detail} />
       </div>
+
+      {reg.ending_hz != null && (
+        <div className="stat" style={{ marginTop: 16 }}>
+          <div className="label">
+            <span>Phrase arc · where your phrases land</span>
+          </div>
+          <p className="sub" style={{ margin: "4px 0 10px" }}>
+            Typical pitch at the start, middle and late part of {neutral ? "the" : "your"} phrases, and the{" "}
+            <b>landing</b> (last 150 ms). Nearly everyone's phrases fall a little toward the end — that's ordinary
+            English — so the useful question is <i>where</i> they land.
+          </p>
+          <PhraseArc recording={recording} prev={neutral ? null : prev} references={references} floor={reg.floor_hz} />
+          <div className="arc-stats">
+            <div>
+              <b>{fmt(reg.ending_hz)}</b> Hz
+              <span>
+                landing pitch
+                {dEnd != null && dEnd !== 0 && (
+                  <>
+                    {" "}
+                    · {dEnd > 0 ? "+" : ""}
+                    {dEnd} vs last take
+                  </>
+                )}
+              </span>
+            </div>
+            <div>
+              <b>{fmt(reg.ending_drop_st)}</b> st
+              <span>fall from mid-phrase to landing</span>
+            </div>
+            <div>
+              <b>
+                {creaky} / {reg.n_phrases}
+              </b>
+              <span>creaky trail-offs (brief fry at the very end — not counted as leaving register)</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="stat-grid" style={{ marginTop: 16 }}>
         <div className="stat">
@@ -112,9 +220,19 @@ export function RegisterSection({ neutral = false }: { neutral?: boolean } = {})
         <div className="res-summary" style={{ marginTop: 14, background: FEM + "22" }}>
           <Note id="note.register">
             <RichText>
-              🎯 Your weakest spot is <b>{worst.label}</b> ({fmt(worst.v)}% sub-register). The most
-              clockable goal: <b>land every phrase ending up in register</b> — don't let the last word
-              trail down into chest voice.
+              {tiny ? (
+                <>
+                  🌸 You're holding register through whole phrases — under 5% below {reg.floor_hz} Hz anywhere.
+                  The phrase arc above is the next thing to watch: keep your landings up in the pink zone, or try
+                  raising the floor a little to set a new bar.
+                </>
+              ) : (
+                <>
+                  🎯 Your weakest spot is <b>{worst.label}</b> ({fmt(worst.v)}% sub-register). The most
+                  clockable goal: <b>land every phrase ending up in register</b> — don't let the last word
+                  trail down into chest voice.
+                </>
+              )}
             </RichText>
           </Note>
         </div>

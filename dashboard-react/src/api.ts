@@ -167,6 +167,7 @@ export interface ReanalysisStatus {
   total: number;
   failed: number;
   version: number;
+  task?: "analysis" | "register";
 }
 export const getReanalysis = () =>
   fetch(`${base()}/reanalysis`, { cache: "no-store" }).then((r) => json<ReanalysisStatus>(r));

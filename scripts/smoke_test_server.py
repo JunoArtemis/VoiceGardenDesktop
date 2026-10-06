@@ -80,6 +80,15 @@ def main() -> int:
             print("analyzed:", entry["id"], pitch, entry["formants"]["f2_hz"], entry["weight"]["h1a3c_db"])
             assert 120 < pitch < 260, pitch
             assert entry["register"]["n_phrases"] > 0
+            assert entry["register"].get("v") == 2 and entry["register"]["ending_hz"], entry["register"]
+            # moving the floor re-scores stored takes from their saved pitch frames
+            req = urllib.request.Request(f"{base}/api/settings", data=json.dumps({"register_floor": 180}).encode(),
+                                         headers={"Content-Type": "application/json"}, method="PUT")
+            with urllib.request.urlopen(req, timeout=60) as r:
+                assert json.load(r)["refreshed"] >= 1
+            with urllib.request.urlopen(f"{base}/api/recordings", timeout=30) as r:
+                assert json.load(r)[0]["register"]["floor_hz"] == 180.0
+            print("floor change ok")
 
             def post(url: str, fields: dict[str, str]) -> dict:
                 body, ctype = multipart(fields, "file", SAMPLE)

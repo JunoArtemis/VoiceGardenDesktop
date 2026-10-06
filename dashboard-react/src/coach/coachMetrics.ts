@@ -21,6 +21,7 @@ export type CoachKey =
   | "weight"
   | "melody"
   | "landed"
+  | "ending"
   | "inreg"
   | "hnr"
   | "jitter"
@@ -83,6 +84,11 @@ export const COACH_METRICS: CoachMetric[] = [
     key: "landed", label: "Phrase endings landed", unit: "%", area: "register",
     get: (r) => r.register?.phrases_landed_pct, noise: 10, scale: 30, better: "up",
     upWord: "steadier endings", downWord: "more endings dropping", targetable: false, decimals: 0,
+  },
+  {
+    key: "ending", label: "Phrase-ending pitch", unit: " Hz", area: "register",
+    get: (r) => r.register?.ending_hz, noise: 6, scale: 30, better: "up",
+    upWord: "higher endings", downWord: "lower endings", targetable: true, directional: true, decimals: 0,
   },
   {
     key: "inreg", label: "Time in register", unit: "%", area: "register",

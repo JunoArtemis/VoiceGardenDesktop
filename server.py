@@ -65,8 +65,10 @@ SETTINGS_JSON = DATA / "settings.json"
 DEFAULT_SETTINGS = {
     "active_targets": [],
     "register_floor": az.DEFAULT_REGISTER_FLOOR,
+    "register_floor_custom": False,
     "default_passage": 1,
 }
+FLOOR_RANGE = (100.0, 250.0)
 # Backups live NEXT TO the data folder (desktop: …/Voice Garden/backups), or in
 # <repo>/backups for the dev layout. Override with --backups.
 if _known.backups:
@@ -87,7 +89,8 @@ app = FastAPI(title="Voice Garden")
 # When the analysis itself improves (az.ANALYSIS_VERSION goes up), stored takes
 # and target voices are re-measured from their own audio in the background so
 # old and new takes stay comparable. Labels, notes, dates and files are kept.
-REANALYSIS = {"running": False, "done": 0, "total": 0, "failed": 0, "version": az.ANALYSIS_VERSION}
+REANALYSIS = {"running": False, "done": 0, "total": 0, "failed": 0, "version": az.ANALYSIS_VERSION,
+              "task": "analysis"}
 _METRIC_KEYS = ("duration_s", "pitch", "formants", "voice_quality", "intensity", "weight",
                 "register", "analysis_version")
 
@@ -99,11 +102,55 @@ def _pending_work() -> list[tuple[str, int]]:
     return [(k, e["id"]) for k in ALL_KINDS for e in STORE.items(k) if az.needs_reanalysis(e)]
 
 
+def _refresh_registers(floor: float | None = None, *, track: bool = False) -> int:
+    """Recompute register numbers from the stored pitch frames (no audio) for
+    every entry measured with another floor or an older register format."""
+    floor = floor or _floor()
+    work = [(k, e["id"]) for k in ALL_KINDS for e in STORE.items(k) if az.needs_register_refresh(e, floor)]
+    if track and work:
+        REANALYSIS.update(running=True, done=0, total=len(work), failed=0, task="register")
+    for kind in ALL_KINDS:
+        ids = {i for k, i in work if k == kind}
+        if not ids:
+            continue
+        fresh: dict[int, dict] = {}
+        for e in STORE.items(kind):
+            if e["id"] in ids:
+                head = az.refresh_register(DATA / e["detail"], floor)
+                if head:
+                    fresh[e["id"]] = head
+                if track:
+                    REANALYSIS["done"] += 1
+        with _lock:  # merge into the current list so edits made meanwhile survive
+            items = STORE.items(kind)
+            for e in items:
+                if e["id"] in fresh:
+                    e["register"] = fresh[e["id"]]
+            STORE.save_items(kind, items)
+    if track and work:
+        REANALYSIS["running"] = False
+    return len(work)
+
+
+def _after_data_change() -> None:
+    """After an import / restore: settings may have come from an older install,
+    and clips may have been measured with another floor."""
+    _migrate_settings()
+    _refresh_registers()
+
+
+def _background_upkeep() -> None:
+    n = _refresh_registers(track=True)
+    if n:
+        print(f"🎚️  Updated register numbers for {n} stored clip(s).", flush=True)
+    _reanalyze_all()
+
+
 def _reanalyze_all() -> None:
     work = _pending_work()
     if not work:
         return
-    REANALYSIS.update(running=True, done=0, total=len(work), failed=0)
+    REANALYSIS.update(running=True, done=0, total=len(work), failed=0, task="analysis")
     with _lock:
         STORE.backup(f"auto-before-reanalysis-v{az.ANALYSIS_VERSION}")
     print(f"🔬 Re-analyzing {len(work)} stored clip(s) with analysis v{az.ANALYSIS_VERSION}…", flush=True)
@@ -113,7 +160,7 @@ def _reanalyze_all() -> None:
             REANALYSIS["done"] += 1
             continue
         try:
-            fresh = az.reanalyze_entry(entry, DATA)
+            fresh = az.reanalyze_entry(entry, DATA, _floor())
             patch = {k: fresh[k] for k in _METRIC_KEYS if k in fresh}
             patch.pop("analysis_note", None)
         except Exception as exc:  # noqa: BLE001 - any failure: keep old numbers, don't retry forever
@@ -171,6 +218,23 @@ def _settings() -> dict:
     return {**DEFAULT_SETTINGS, **_read_json(SETTINGS_JSON, {})}
 
 
+def _floor() -> float:
+    try:
+        return float(_settings()["register_floor"])
+    except (TypeError, ValueError):
+        return az.DEFAULT_REGISTER_FLOOR
+
+
+def _migrate_settings() -> None:
+    """The register floor used to default to 130 Hz with no way to change it.
+    Move installs still on that old default to the new one (165 Hz); a floor the
+    user picked themselves (register_floor_custom) is never touched."""
+    raw = _read_json(SETTINGS_JSON, None)
+    if raw and not raw.get("register_floor_custom") and raw.get("register_floor") == 130.0:
+        raw["register_floor"] = az.DEFAULT_REGISTER_FLOOR
+        _write_json(SETTINGS_JSON, raw)
+
+
 # --------------------------------------------------------------- API: misc ---
 @app.get("/api/health")
 def health():
@@ -195,9 +259,24 @@ def get_settings():
 
 @app.put("/api/settings")
 def put_settings(body: dict):
+    body = {k: v for k, v in body.items() if k in DEFAULT_SETTINGS and k != "register_floor_custom"}
+    if "register_floor" in body:
+        try:
+            fl = round(float(body["register_floor"]))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(400, "register_floor must be a number") from exc
+        if not FLOOR_RANGE[0] <= fl <= FLOOR_RANGE[1]:
+            raise HTTPException(400, f"register_floor must be between {FLOOR_RANGE[0]:.0f} and {FLOOR_RANGE[1]:.0f} Hz")
+        body["register_floor"] = float(fl)
+        body["register_floor_custom"] = True
     with _lock:
-        merged = {**_settings(), **{k: v for k, v in body.items() if k in DEFAULT_SETTINGS}}
+        before = _floor()
+        merged = {**_settings(), **body}
         _write_json(SETTINGS_JSON, merged)
+    if merged["register_floor"] != before:
+        # every stored clip's register numbers follow the new floor (from the
+        # saved pitch frames — fast, no audio needed)
+        merged = {**merged, "refreshed": _refresh_registers(merged["register_floor"])}
     return merged
 
 
@@ -223,7 +302,7 @@ def add_recording(
         rec_id = max((r["id"] for r in recordings), default=0) + 1
         entry = _analyze(
             src, rec_id=rec_id, audio_dir=az.AUDIO_DIR, analysis_dir=az.ANALYSIS_DIR,
-            floor=floor or _settings()["register_floor"],
+            floor=floor or _floor(),
         )
         entry.update({
             "label": label.strip() or "practice",
@@ -285,7 +364,7 @@ def add_target(
         tid = max((t["id"] for t in targets), default=0) + 1
         entry = _analyze(
             src, rec_id=tid, audio_dir=TARGETS_DIR / "audio",
-            analysis_dir=TARGETS_DIR / "analysis", url_prefix="targets/",
+            analysis_dir=TARGETS_DIR / "analysis", url_prefix="targets/", floor=_floor(),
         )
         entry.update({
             "name": name.strip() or f"Target {tid}",
@@ -347,7 +426,7 @@ def _add_to(kind: str, src: Path, fields: dict) -> dict:
         base = DATA / STORE.prefix(kind)
         entry = _analyze(
             src, rec_id=new_id, audio_dir=base / "audio", analysis_dir=base / "analysis",
-            url_prefix=STORE.prefix(kind),
+            url_prefix=STORE.prefix(kind), floor=_floor(),
         )
         entry.update({
             "date": _now().strftime("%Y-%m-%d"),
@@ -595,7 +674,9 @@ def import_data(
     src = _save_upload(file)
     try:
         with _lock:
-            return STORE.import_zip(src, mode)
+            result = STORE.import_zip(src, mode)
+        _after_data_change()
+        return result
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     finally:
@@ -634,7 +715,9 @@ def restore_backup(name: str):
     shutil.copy2(p, tmp)
     try:
         with _lock:
-            return STORE.import_zip(tmp, "replace")
+            result = STORE.import_zip(tmp, "replace")
+        _after_data_change()
+        return result
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     finally:
@@ -650,7 +733,9 @@ def list_trash():
 def restore_trash(name: str):
     try:
         with _lock:
-            return STORE.restore_from_trash(name)
+            result = STORE.restore_from_trash(name)
+        _after_data_change()
+        return result
     except FileNotFoundError as exc:
         raise HTTPException(404, "Not in the trash") from exc
 
@@ -708,8 +793,9 @@ def main() -> None:
     made = STORE.startup(APP_VERSION)
     if made:
         print(f"🗂️  Backed up your data before this update → {BACKUPS / made}", flush=True)
+    _migrate_settings()
     mount_static(static)
-    threading.Thread(target=_reanalyze_all, name="reanalysis", daemon=True).start()
+    threading.Thread(target=_background_upkeep, name="upkeep", daemon=True).start()
     print(f"🌸 Voice Garden on http://{args.host}:{args.port}  (data: {DATA})", flush=True)
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 

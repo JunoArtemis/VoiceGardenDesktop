@@ -81,8 +81,10 @@ PITCH_CEILING = 500.0
 # Formant ceiling: 5500 Hz is the standard reference for a feminine vocal tract.
 FORMANT_CEILING = 5500.0
 # Default register floor (Hz): below this, the voice has "crashed" out of the
-# trained register back toward chest/male pitch. Adjustable via --register-floor.
-DEFAULT_REGISTER_FLOOR = 130.0
+# trained register back toward chest/male pitch. 165 Hz is roughly where voices
+# start to read feminine; the app lets you move it (it used to be 130, which a
+# trained voice stays above almost all the time, so it stopped telling you much).
+DEFAULT_REGISTER_FLOOR = 165.0
 # Semitone reference (Hz). Only matters for absolute st values; variation (SD)
 # is reference-independent. 100 Hz matches Praat's "semitones re 100 Hz".
 SEMITONE_REF = 100.0
@@ -725,6 +727,103 @@ def segment_phrases(sound: parselmouth.Sound) -> list[tuple[float, float]]:
     return spans
 
 
+# Register & phrasing. The floor is a user setting (Settings → register floor);
+# these numbers are recomputed from the stored pitch frames whenever it changes,
+# so no audio is needed. REGISTER_VERSION marks the headline format.
+REGISTER_VERSION = 2
+# A phrase ending whose pitch suddenly collapses below this fraction of the
+# phrase's own median is a brief creaky trail-off (vocal fry), common in women's
+# speech too — counted separately, not as falling out of register.
+CREAK_RATIO = 0.62
+CREAK_WINDOW_S = 0.25  # only within this much of the phrase's last voiced frame
+ENDING_WINDOW_S = 0.15  # "ending pitch" = median of the last 150 ms
+MIN_ARC_FRAMES = 8  # phrases shorter than this (voiced frames) don't shape the arc
+
+
+def register_from_frames(
+    times: list[float], hz: list[float | None], spans: list[tuple[float, float]], floor: float
+) -> tuple[list[dict], dict]:
+    """Per-phrase + headline register numbers from a pitch track (Hz, None or 0
+    = unvoiced) and phrase spans. Returns (phrases, headline)."""
+    voiced = [(float(t), float(h)) for t, h in zip(times, hz) if h and h > 0]
+    phrases: list[dict] = []
+    bins = {"onset": [0, 0], "mid": [0, 0], "offset": [0, 0]}  # [sub, total]
+    arc: dict[str, list[float]] = {"onset": [], "mid": [], "offset": []}
+    creaky: set[float] = set()  # times of collapsed frames
+    endings: list[float] = []
+    drops: list[float] = []
+    n_creaky = 0
+    for t0, t1 in spans:
+        pv = [(t, h) for (t, h) in voiced if t0 <= t <= t1]
+        if not pv:
+            continue
+        pm = statistics.median(h for _, h in pv)
+        last_t = pv[-1][0]
+        crash = [(t, h) for (t, h) in pv if last_t - t <= CREAK_WINDOW_S and h < CREAK_RATIO * pm]
+        creaky.update(t for t, _ in crash)
+        eff = [x for x in pv if x not in crash] or pv
+        dur = (t1 - t0) or 1e-9
+        onset_win = [h for (t, h) in eff if t - eff[0][0] <= 0.08] or [eff[0][1]]
+        offset_win = [h for (t, h) in eff if eff[-1][0] - t <= 0.12] or [eff[-1][1]]
+        onset_hz = statistics.fmean(onset_win)
+        offset_hz = statistics.fmean(offset_win)
+        ending_hz = statistics.median([h for (t, h) in eff if eff[-1][0] - t <= ENDING_WINDOW_S])
+        hzs = [h for (_, h) in eff]
+        phrases.append({
+            "start": round(t0, 3),
+            "end": round(t1, 3),
+            "onset_hz": round(onset_hz, 1),
+            "offset_hz": round(offset_hz, 1),
+            "ending_hz": round(ending_hz, 1),
+            "min_hz": round(min(h for _, h in pv), 1),
+            "started_in_register": onset_hz >= floor,
+            "ended_in_register": offset_hz >= floor,
+            "creaky_end": bool(crash),
+            "sub_register_pct": round(100 * sum(h < floor for h in hzs) / len(hzs), 1),
+        })
+        n_creaky += bool(crash)
+        for t, h in eff:
+            rel = (t - t0) / dur
+            b = "onset" if rel < 1 / 3 else "mid" if rel < 2 / 3 else "offset"
+            bins[b][1] += 1
+            bins[b][0] += h < floor
+            if len(eff) >= MIN_ARC_FRAMES:
+                arc[b].append(h)
+        if len(eff) >= MIN_ARC_FRAMES:
+            endings.append(ending_hz)
+            drops.append(hz_to_st(ending_hz) - hz_to_st(statistics.median(hzs)))
+
+    def pct(b: list[int]) -> float | None:
+        return round(100 * b[0] / b[1], 1) if b[1] else None
+
+    def med(xs: list[float]) -> float | None:
+        return round(statistics.median(xs), 1) if xs else None
+
+    all_hz = [h for (t, h) in voiced if t not in creaky]
+    in_reg = [h for h in all_hz if h >= floor]
+    landed = sum(p["ended_in_register"] for p in phrases)
+    headline = {
+        "v": REGISTER_VERSION,
+        "floor_hz": floor,
+        "in_register_pct": round(100 * len(in_reg) / len(all_hz), 1) if all_hz else None,
+        "semitones_sd": clean(sd([hz_to_st(h) for h in all_hz])),
+        "in_register_semitones_sd": clean(sd([hz_to_st(h) for h in in_reg])),
+        "onset_sub_pct": pct(bins["onset"]),
+        "mid_sub_pct": pct(bins["mid"]),
+        "offset_sub_pct": pct(bins["offset"]),
+        "phrases_landed_pct": round(100 * landed / len(phrases)) if phrases else None,
+        "n_phrases": len(phrases),
+        # the phrase arc: typical pitch at the start / middle / end of phrases
+        "arc_onset_hz": med(arc["onset"]),
+        "arc_mid_hz": med(arc["mid"]),
+        "arc_end_hz": med(arc["offset"]),
+        "ending_hz": med(endings),
+        "ending_drop_st": round(statistics.fmean(drops), 1) if drops else None,
+        "creaky_endings": n_creaky,
+    }
+    return phrases, headline
+
+
 def analyze_register(
     sound: parselmouth.Sound, floor: float, cp: CleanPitch | None = None
 ) -> tuple[dict, dict]:
@@ -735,80 +834,43 @@ def analyze_register(
     summary folded into the recording entry for the dashboard cards.
     """
     cp = cp or clean_pitch(sound)
-    f0 = cp.f0
-    times = cp.times
-    duration = sound.get_total_duration()
-
-    # Full timeline for the contour chart (null where unvoiced).
-    frames_t = [round(float(t), 3) for t in times]
-    frames_hz = [round(float(h), 1) if h > 0 else None for h in f0]
-    voiced = [(float(t), float(h)) for t, h in zip(times, f0) if h > 0]
-
-    # ---- per-phrase boundary behavior + positional sub-register counts ----
+    frames_t = [round(float(t), 3) for t in cp.times]
+    frames_hz = [round(float(h), 1) if h > 0 else None for h in cp.f0]
     spans = segment_phrases(sound)
-    phrases: list[dict] = []
-    # [sub_count, total] per third of a phrase
-    bins = {"onset": [0, 0], "mid": [0, 0], "offset": [0, 0]}
-    for t0, t1 in spans:
-        pv = [(t, h) for (t, h) in voiced if t0 <= t <= t1]
-        if not pv:
-            continue
-        dur = (t1 - t0) or 1e-9
-        onset_win = [h for (t, h) in pv if t - t0 <= 0.08] or [pv[0][1]]
-        offset_win = [h for (t, h) in pv if t1 - t <= 0.12] or [pv[-1][1]]
-        onset_hz = statistics.fmean(onset_win)
-        offset_hz = statistics.fmean(offset_win)
-        hzs = [h for (_, h) in pv]
-        phrases.append({
-            "start": round(t0, 3),
-            "end": round(t1, 3),
-            "onset_hz": round(onset_hz, 1),
-            "offset_hz": round(offset_hz, 1),
-            "min_hz": round(min(hzs), 1),
-            "started_in_register": onset_hz >= floor,
-            "ended_in_register": offset_hz >= floor,
-            "sub_register_pct": round(100 * sum(h < floor for h in hzs) / len(hzs), 1),
-        })
-        for t, h in pv:
-            rel = (t - t0) / dur
-            b = "onset" if rel < 1 / 3 else "mid" if rel < 2 / 3 else "offset"
-            bins[b][1] += 1
-            if h < floor:
-                bins[b][0] += 1
-
-    def pct(b: list[int]) -> float | None:
-        return round(100 * b[0] / b[1], 1) if b[1] else None
-
-    # ---- overall register stability ---------------------------------------
-    all_hz = [h for (_, h) in voiced]
-    in_reg = [h for h in all_hz if h >= floor]
-    in_register_pct = round(100 * len(in_reg) / len(all_hz), 1) if all_hz else None
-    semitones_sd = clean(sd([hz_to_st(h) for h in all_hz]))
-    in_register_semitones_sd = clean(sd([hz_to_st(h) for h in in_reg]))
-    landed = sum(p["ended_in_register"] for p in phrases)
-    landed_pct = round(100 * landed / len(phrases)) if phrases else None
-
-    headline = {
-        "floor_hz": floor,
-        "in_register_pct": in_register_pct,
-        "semitones_sd": semitones_sd,
-        "in_register_semitones_sd": in_register_semitones_sd,
-        "onset_sub_pct": pct(bins["onset"]),
-        "mid_sub_pct": pct(bins["mid"]),
-        "offset_sub_pct": pct(bins["offset"]),
-        "phrases_landed_pct": landed_pct,
-        "n_phrases": len(phrases),
-    }
+    phrases, headline = register_from_frames(frames_t, frames_hz, spans, floor)
     detail = {
         "register_floor_hz": floor,
         "semitone_ref_hz": SEMITONE_REF,
-        "duration_s": round(duration, 2),
+        "duration_s": round(sound.get_total_duration(), 2),
         "time_step": 0.01,
         "frames": {"t": frames_t, "hz": frames_hz},
         "phrases": phrases,
         "summary": headline,
     }
     return detail, headline
+
+
+def refresh_register(detail_path: Path, floor: float) -> dict | None:
+    """Recompute an entry's register numbers from its stored detail JSON (no
+    audio needed) for a new floor or register format. Rewrites the detail file
+    and returns the new headline, or None when there's no detail to work from."""
+    try:
+        detail = json.loads(detail_path.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+    spans = [(p["start"], p["end"]) for p in detail.get("phrases", [])]
+    fr = detail.get("frames") or {}
+    phrases, headline = register_from_frames(fr.get("t", []), fr.get("hz", []), spans, floor)
+    detail.update(register_floor_hz=floor, phrases=phrases, summary=headline)
+    tmp = detail_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(detail))
+    tmp.replace(detail_path)
+    return headline
+
+
+def needs_register_refresh(entry: dict, floor: float) -> bool:
+    reg = entry.get("register") or {}
+    return bool(entry.get("detail")) and (reg.get("v") != REGISTER_VERSION or reg.get("floor_hz") != floor)
 
 
 def analyze_into(
@@ -868,7 +930,7 @@ def save_recordings(recordings: list[dict]) -> None:
     PUBLIC_RECORDINGS_JSON.write_text(payload)
 
 
-def reanalyze_entry(entry: dict, data_root: Path) -> dict:
+def reanalyze_entry(entry: dict, data_root: Path, floor: float | None = None) -> dict:
     """Re-measure one stored take / target from its own audio (the untouched
     original when we kept one), keeping its id, label, notes, passage and files.
     Writes the refreshed detail JSON and returns the updated entry."""
@@ -877,7 +939,7 @@ def reanalyze_entry(entry: dict, data_root: Path) -> dict:
         raise FileNotFoundError(f"audio for #{entry.get('id')} not found ({rel})")
     sound = load_sound(data_root / rel)
     cp = clean_pitch(sound)
-    floor = (entry.get("register") or {}).get("floor_hz", DEFAULT_REGISTER_FLOOR)
+    floor = floor or (entry.get("register") or {}).get("floor_hz", DEFAULT_REGISTER_FLOOR)
     updated = dict(entry)
     updated.update(analyze(sound, cp))
     detail, register = analyze_register(sound, floor, cp)

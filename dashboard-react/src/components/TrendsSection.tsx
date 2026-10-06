@@ -31,16 +31,17 @@ interface ChartDef {
 
 const CHARTS: ChartDef[] = [
   { key: "pitch", title: "Pitch (avg)", cap: "pink = feminine zone (165 Hz+)", color: "#e07ab0", bands: PITCH_ZONES },
+  { key: "ending", title: "Phrase-ending pitch", cap: "where your phrases land (last 150 ms) · same zones as pitch", color: "#d46aa0", bands: PITCH_ZONES },
   { key: "f2", title: "Resonance (F2)", cap: "higher = brighter / smaller-sounding", color: "#d99a4e", bands: F2_ZONES },
   { key: "weight", title: "Weight", cap: "lower = lighter · best read as your own trend", color: "#cf7fb0", bands: WEIGHT_ZONES },
   { key: "landed", title: "Phrase endings landed", cap: "% of phrases that stayed in register", color: "#5fb89a", band: [80, 100], bandColor: "#b8ecd8" },
   { key: "melody", title: "In-register melody", cap: "true expressiveness, crashes removed (st)", color: "#9b7ad0", bands: MELODY_ZONES },
   { key: "f3", title: "Resonance (F3)", cap: "supports brightness", color: "#c98a5a", bands: F3_ZONES },
-  { key: "inreg", title: "Time in register", cap: "% of voiced speech above your floor", color: "#4fa98a", band: [90, 100], bandColor: "#b8ecd8" },
+  { key: "inreg", title: "Time in register", cap: "% of voiced speech above your register floor", color: "#4fa98a", band: [90, 100], bandColor: "#b8ecd8" },
   { key: "hnr", title: "Clarity (HNR)", cap: "higher = clearer, lower = breathier", color: "#8f86b8", bands: HNR_ZONES },
 ];
 
-const SUMMARY_KEYS: CoachKey[] = ["pitch", "f2", "weight", "landed", "melody", "hnr"];
+const SUMMARY_KEYS: CoachKey[] = ["pitch", "ending", "f2", "weight", "landed", "melody", "hnr"];
 
 export function TrendsSection({
   recordings,

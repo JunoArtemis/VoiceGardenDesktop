@@ -275,11 +275,29 @@ the reference ticks above.
   alpha's ~1 dB. `h1a3_db` (uncorrected H1–A3) and `tilt_db_khz` (LTAS slope) are stored too
   as cheap secondaries.
 - **Register & phrasing** — the deep layer. Pitch isn't just an average; it's a *contour*.
-  We detect where the voice **crashes out of register** (below a floor, default 130 Hz,
-  back toward chest voice) and where those crashes cluster within a phrase. Trailing-off
-  phrase **endings** are the classic, high-salience failure. We also report **true
-  in-register melody** (semitone SD with crashes removed) vs. the raw (inflated) number —
-  "lively prosody" is often a mirage of register breaks, not real expression.
+  We detect where the voice **crashes out of register** (below a floor, a user setting,
+  default 165 Hz, back toward chest voice) and where those crashes cluster within a phrase.
+  Trailing-off phrase **endings** are the classic, high-salience failure. We also report
+  **true in-register melody** (semitone SD with crashes removed) vs. the raw (inflated)
+  number — "lively prosody" is often a mirage of register breaks, not real expression.
+  - **Phrase arc** (register v2): median pitch over the first / middle / last third of
+    phrases, plus the **landing** (`ending_hz`, the median of the last 150 ms) and the fall
+    from mid-phrase (`ending_drop_st`). We checked a floor-free alternative (each speaker's
+    own lowest 20%, by phrase position) and rejected it: on VCTK, women and men put their
+    low tail at phrase ends equally, because falling endings are ordinary English. *Where*
+    phrases land (in Hz) is what separates them: women's landings are 145–275 Hz, men's
+    about 88 Hz. `reference.json` carries each reference's arc for the pink/blue dotted
+    lines in `PhraseArc.tsx`.
+  - **Creaky trail-offs:** a phrase ending that collapses below 0.62× the phrase median
+    within its last 250 ms is counted as `creaky_endings` (vocal fry; 7 of the 17
+    reference women do it). Those frames are left out of the sub-register percentages.
+  - **The floor is recomputed, not re-analyzed.** `analyze.register_from_frames()` works
+    from the saved pitch frames + phrase spans in each detail JSON, so a floor change
+    (`PUT /api/settings {register_floor}`, the slider in the Register section) re-scores
+    every clip in well under a second. On startup and after imports/restores, the server
+    refreshes any entry whose `register.v` or `floor_hz` doesn't match. Installs still on
+    the old 130 Hz default are moved to 165 once (`register_floor_custom` marks a floor the
+    user chose).
 - **Loudness, HNR (clarity/breathiness), jitter/shimmer (steadiness)** — supporting cues.
 
 Caveat to remember: jitter/shimmer/HNR norms come from sustained vowels, so on a full

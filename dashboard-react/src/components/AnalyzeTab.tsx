@@ -308,7 +308,7 @@ export function AnalyzeTab({
             <h2 className="section-title">
               <ContourIcon /> Register &amp; phrasing
             </h2>
-            <RegisterSection neutral />
+            <RegisterSection neutral references={references} />
           </section>
 
           <section>

@@ -23,7 +23,8 @@ export type MetricKey =
   | "jitter"
   | "weight"
   | "f2"
-  | "f3";
+  | "f3"
+  | "ending";
 
 export interface MetricDef {
   key: MetricKey;
@@ -139,5 +140,17 @@ export const METRICS: Record<MetricKey, MetricDef> = {
     ref: (v) => v.formants?.f3_hz,
     showRefs: true,
     blurb: "supports brightness · higher = brighter / lighter resonance",
+  },
+  ending: {
+    key: "ending",
+    title: "Phrase-ending pitch",
+    unit: "Hz",
+    zones: PITCH_ZONES,
+    lo: 80,
+    hi: 280,
+    take: (r) => r.register?.ending_hz,
+    ref: (v) => v.register?.ending_hz,
+    showRefs: true,
+    blurb: "where your phrases land (last 150 ms) vs. real men's & women's voices",
   },
 };

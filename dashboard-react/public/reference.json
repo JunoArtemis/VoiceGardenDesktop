@@ -22,6 +22,12 @@
     },
     "weight": {
       "h1a3c_db": 5.09
+    },
+    "register": {
+      "arc_onset_hz": 204.8,
+      "arc_mid_hz": 185.7,
+      "arc_end_hz": 169.3,
+      "ending_hz": 159.2
     }
   },
   {
@@ -47,6 +53,12 @@
     },
     "weight": {
       "h1a3c_db": 9.91
+    },
+    "register": {
+      "arc_onset_hz": 228.4,
+      "arc_mid_hz": 194.0,
+      "arc_end_hz": 159.5,
+      "ending_hz": 172.5
     }
   },
   {
@@ -72,6 +84,12 @@
     },
     "weight": {
       "h1a3c_db": 8.51
+    },
+    "register": {
+      "arc_onset_hz": 189.9,
+      "arc_mid_hz": 167.1,
+      "arc_end_hz": 154.2,
+      "ending_hz": 145.1
     }
   },
   {
@@ -97,6 +115,12 @@
     },
     "weight": {
       "h1a3c_db": 8.5
+    },
+    "register": {
+      "arc_onset_hz": 240.3,
+      "arc_mid_hz": 208.4,
+      "arc_end_hz": 194.6,
+      "ending_hz": 213.3
     }
   },
   {
@@ -122,6 +146,12 @@
     },
     "weight": {
       "h1a3c_db": 6.88
+    },
+    "register": {
+      "arc_onset_hz": 193.3,
+      "arc_mid_hz": 183.6,
+      "arc_end_hz": 165.5,
+      "ending_hz": 153.7
     }
   },
   {
@@ -147,6 +177,12 @@
     },
     "weight": {
       "h1a3c_db": 11.68
+    },
+    "register": {
+      "arc_onset_hz": 240.8,
+      "arc_mid_hz": 229.1,
+      "arc_end_hz": 229.1,
+      "ending_hz": 236.4
     }
   },
   {
@@ -172,6 +208,12 @@
     },
     "weight": {
       "h1a3c_db": 10.9
+    },
+    "register": {
+      "arc_onset_hz": 216.7,
+      "arc_mid_hz": 197.8,
+      "arc_end_hz": 175.5,
+      "ending_hz": 176.7
     }
   },
   {
@@ -197,6 +239,12 @@
     },
     "weight": {
       "h1a3c_db": 7.25
+    },
+    "register": {
+      "arc_onset_hz": 243.1,
+      "arc_mid_hz": 187.2,
+      "arc_end_hz": 175.1,
+      "ending_hz": 183.2
     }
   },
   {
@@ -222,6 +270,12 @@
     },
     "weight": {
       "h1a3c_db": 4.96
+    },
+    "register": {
+      "arc_onset_hz": 309.0,
+      "arc_mid_hz": 271.9,
+      "arc_end_hz": 237.3,
+      "ending_hz": 274.2
     }
   },
   {
@@ -247,6 +301,12 @@
     },
     "weight": {
       "h1a3c_db": 11.62
+    },
+    "register": {
+      "arc_onset_hz": 231.8,
+      "arc_mid_hz": 207.3,
+      "arc_end_hz": 167.7,
+      "ending_hz": 155.3
     }
   },
   {
@@ -272,6 +332,12 @@
     },
     "weight": {
       "h1a3c_db": 8.75
+    },
+    "register": {
+      "arc_onset_hz": 251.6,
+      "arc_mid_hz": 206.9,
+      "arc_end_hz": 187.2,
+      "ending_hz": 189.7
     }
   },
   {
@@ -297,6 +363,12 @@
     },
     "weight": {
       "h1a3c_db": 13.65
+    },
+    "register": {
+      "arc_onset_hz": 217.2,
+      "arc_mid_hz": 187.6,
+      "arc_end_hz": 173.2,
+      "ending_hz": 163.8
     }
   },
   {
@@ -322,6 +394,12 @@
     },
     "weight": {
       "h1a3c_db": 8.32
+    },
+    "register": {
+      "arc_onset_hz": 218.7,
+      "arc_mid_hz": 185.3,
+      "arc_end_hz": 168.7,
+      "ending_hz": 182.4
     }
   },
   {
@@ -347,6 +425,12 @@
     },
     "weight": {
       "h1a3c_db": 8.47
+    },
+    "register": {
+      "arc_onset_hz": 276.9,
+      "arc_mid_hz": 240.6,
+      "arc_end_hz": 188.1,
+      "ending_hz": 180.1
     }
   },
   {
@@ -372,6 +456,12 @@
     },
     "weight": {
       "h1a3c_db": 6.16
+    },
+    "register": {
+      "arc_onset_hz": 194.9,
+      "arc_mid_hz": 190.0,
+      "arc_end_hz": 175.1,
+      "ending_hz": 175.9
     }
   },
   {
@@ -397,6 +487,12 @@
     },
     "weight": {
       "h1a3c_db": 10.63
+    },
+    "register": {
+      "arc_onset_hz": 213.5,
+      "arc_mid_hz": 184.0,
+      "arc_end_hz": 161.8,
+      "ending_hz": 186.4
     }
   },
   {
@@ -422,6 +518,12 @@
     },
     "weight": {
       "h1a3c_db": 12.82
+    },
+    "register": {
+      "arc_onset_hz": 236.6,
+      "arc_mid_hz": 203.5,
+      "arc_end_hz": 187.9,
+      "ending_hz": 163.0
     }
   },
   {
@@ -447,6 +549,12 @@
     },
     "weight": {
       "h1a3c_db": 11.86
+    },
+    "register": {
+      "arc_onset_hz": 111.2,
+      "arc_mid_hz": 94.4,
+      "arc_end_hz": 87.2,
+      "ending_hz": 89.4
     }
   },
   {
@@ -472,6 +580,12 @@
     },
     "weight": {
       "h1a3c_db": 6.53
+    },
+    "register": {
+      "arc_onset_hz": 116.6,
+      "arc_mid_hz": 102.4,
+      "arc_end_hz": 90.4,
+      "ending_hz": 88.3
     }
   },
   {
@@ -497,6 +611,12 @@
     },
     "weight": {
       "h1a3c_db": 15.41
+    },
+    "register": {
+      "arc_onset_hz": 107.1,
+      "arc_mid_hz": 97.8,
+      "arc_end_hz": 86.2,
+      "ending_hz": 85.0
     }
   },
   {
@@ -522,6 +642,12 @@
     },
     "weight": {
       "h1a3c_db": 16.25
+    },
+    "register": {
+      "arc_onset_hz": 108.0,
+      "arc_mid_hz": 98.7,
+      "arc_end_hz": 88.3,
+      "ending_hz": 90.3
     }
   }
 ]

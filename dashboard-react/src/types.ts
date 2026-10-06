@@ -55,6 +55,18 @@ export interface Register {
   offset_sub_pct: number | null; // ...endings (usually worst)
   phrases_landed_pct: number | null; // % phrase endings that stayed in register
   n_phrases: number;
+  /** register format version (2 = arc + creak-aware) */
+  v?: number;
+  /** the phrase arc: typical pitch at the start / middle / end of phrases (Hz) */
+  arc_onset_hz?: number | null;
+  arc_mid_hz?: number | null;
+  arc_end_hz?: number | null;
+  /** typical pitch over the last 150 ms of a phrase */
+  ending_hz?: number | null;
+  /** average fall from a phrase's own middle pitch to its ending (semitones) */
+  ending_drop_st?: number | null;
+  /** phrases whose ending briefly collapsed into a creaky trail-off (vocal fry) */
+  creaky_endings?: number;
 }
 
 export interface Recording {
@@ -107,6 +119,8 @@ export interface MimicAttempt extends Omit<Recording, "label"> {
 export interface Settings {
   active_targets: number[];
   register_floor: number;
+  /** true once the user has picked a floor themselves */
+  register_floor_custom?: boolean;
   default_passage: number | null;
 }
 
@@ -137,6 +151,7 @@ export interface ReferenceVoice {
   intensity: { mean_db: number | null };
   voice_quality: { hnr_db: number | null; jitter_pct: number | null };
   weight: { h1a3c_db: number | null };
+  register?: { arc_onset_hz: number | null; arc_mid_hz: number | null; arc_end_hz: number | null; ending_hz: number | null };
 }
 
 // One phrase (a "sounding" stretch between silences) from the detail file.
@@ -149,6 +164,8 @@ export interface Phrase {
   started_in_register: boolean;
   ended_in_register: boolean;
   sub_register_pct: number;
+  ending_hz?: number;
+  creaky_end?: boolean;
 }
 
 // The heavy per-recording analysis at public/analysis/<id>.json.

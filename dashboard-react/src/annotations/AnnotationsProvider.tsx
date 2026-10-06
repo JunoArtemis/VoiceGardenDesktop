@@ -75,7 +75,8 @@ export function AnnotationsProvider({
     return () => {
       alive = false;
     };
-  }, [recording.detail, initialDetail]);
+    // the floor key: refetch when the register floor changes (same file, new numbers)
+  }, [recording.detail, recording.register?.floor_hz, initialDetail]);
 
   useEffect(() => {
     const key = `./entries/${String(recording.id).padStart(3, "0")}.tsx`;
