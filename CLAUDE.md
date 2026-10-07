@@ -413,10 +413,12 @@ The app no longer *needs* an agent. Pieces:
     - Shape is a DTW (±0.6 s band, 50 ms bins, semitones vs each speaker's median) RMS,
       plus a coverage penalty for unmatched voicing beyond 15%.
     - F2/F3 are compared at the sample's formant ceiling (`formants.by_ceiling`), because
-      a short clip can flip ceilings between versions.
+      a short clip can flip ceilings between versions. They're scored on the % difference
+      from the sample, not Hz: the first 3% is free (formant estimates on a few seconds
+      wobble that much), and 9% beyond that halves the score (±12% → 50, ±20% → ~8).
     - Loudness is shown but not scored.
     - Validation: identical audio through the browser mic path scores 98–99; ±3 st scores
-      ~82; other speakers score 32–36.
+      ~82–86; formants −12% scores ~87 overall; other speakers score 37–42.
   - **Speech-to-text** is not implemented. faster-whisper/Vosk models are a separate
     download, which was blocked when this was built. A transcript is optional; it's only
     shown as the script.

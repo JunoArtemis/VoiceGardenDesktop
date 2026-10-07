@@ -49,7 +49,17 @@ function PartRow({ p }: { p: ScorePart }) {
         ) : (
           <>
             <span className="s">sample {fmtPart(p, p.sample)}</span>
-            <span className="y">you {fmtPart(p, p.you)}</span>
+            <span className="y">
+              you {fmtPart(p, p.you)}
+              {p.deltaUnit && p.delta != null && (
+                <i className="mg-pct">
+                  {" "}
+                  ({p.delta > 0 ? "+" : ""}
+                  {p.delta}
+                  {p.deltaUnit})
+                </i>
+              )}
+            </span>
           </>
         )}
       </div>

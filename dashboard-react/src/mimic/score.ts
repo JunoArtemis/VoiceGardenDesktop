@@ -23,8 +23,10 @@ export interface ScorePart {
   unit: string;
   sample: number | null;
   you: number | null;
-  /** you − sample, in the unit shown */
+  /** you − sample, in the unit shown (resonance: percent of the sample's value) */
   delta: number | null;
+  /** unit of `delta` when it differs from `unit` (resonance: "%") */
+  deltaUnit?: string;
   score: number | null;
   /** what to change to get closer ("a little higher"), or null when close */
   hint: string | null;
@@ -193,6 +195,15 @@ interface Def {
   explain: string;
 }
 
+// Resonance is compared as a PERCENTAGE of the sample's formant, not in Hz: the
+// same Hz gap matters less for a higher voice, and formant estimates on a few
+// seconds of speech wobble by a few percent from one take to the next. The
+// first RES_FREE_PCT is free (measurement noise); beyond that, RES_TOL_PCT more
+// halves the score. So: ±3% → 100, ±6% → ~92, ±12% (roughly the gap between
+// typical men's and women's F2) → 50, ±20% → ~8.
+const RES_FREE_PCT = 3;
+const RES_TOL_PCT = 9;
+
 const DEFS: Def[] = [
   {
     key: "pitch", label: "Pitch level", unit: " st", tol: 2, decimals: 1,
@@ -216,16 +227,16 @@ const DEFS: Def[] = [
     explain: "How closely your melody rises and falls with the sample's, time-aligned.",
   },
   {
-    key: "f2", label: "Resonance (F2)", unit: " Hz", tol: 120, decimals: 0,
+    key: "f2", label: "Resonance (F2)", unit: " Hz", tol: RES_TOL_PCT, decimals: 0,
     get: (m) => m.rec.formants.f2_hz ?? null,
     above: "a touch darker", below: "brighter / smaller",
-    explain: "Main brightness cue, measured on vowels.",
+    explain: "Main brightness cue, measured on vowels · compared as a % difference.",
   },
   {
-    key: "f3", label: "Resonance (F3)", unit: " Hz", tol: 200, decimals: 0,
+    key: "f3", label: "Resonance (F3)", unit: " Hz", tol: RES_TOL_PCT, decimals: 0,
     get: (m) => m.rec.formants.f3_hz ?? null,
     above: "a touch darker", below: "brighter",
-    explain: "Supporting brightness cue.",
+    explain: "Supporting brightness cue · compared as a % difference.",
   },
   {
     key: "weight", label: "Weight", unit: " dB", tol: 2.5, decimals: 1,
@@ -267,13 +278,15 @@ export function scoreAttempt(sample: MeasuredClip, you: MeasuredClip): ScoreResu
     } else if (d.key === "f2" || d.key === "f3") {
       s = formantAt(sample, `${d.key}_hz` as "f2_hz" | "f3_hz", ceiling);
       y = formantAt(you, `${d.key}_hz` as "f2_hz" | "f3_hz", ceiling);
-      delta = s !== null && y !== null ? y - s : null;
+      delta = s !== null && y !== null && s > 0 ? (100 * (y - s)) / s : null;
     } else {
       s = d.get(sample);
       y = d.get(you);
       delta = s !== null && y !== null ? y - s : null;
     }
-    const score = delta === null ? null : Math.round(closeness(Math.abs(delta), d.tol));
+    const resonance = d.key === "f2" || d.key === "f3";
+    const off = delta === null ? null : resonance ? Math.max(0, Math.abs(delta) - RES_FREE_PCT) : Math.abs(delta);
+    const score = off === null ? null : Math.round(closeness(off, d.tol));
     const hint =
       delta === null || score === null || score >= 80 ? null : d.key === "shape" ? d.above : delta > 0 ? d.above : d.below;
     return {
@@ -282,7 +295,8 @@ export function scoreAttempt(sample: MeasuredClip, you: MeasuredClip): ScoreResu
       unit: d.unit,
       sample: s === null ? null : round(s, d.decimals),
       you: y === null ? null : round(y, d.decimals),
-      delta: delta === null ? null : round(delta, d.decimals),
+      delta: delta === null ? null : round(delta, resonance ? 0 : d.decimals),
+      ...(resonance ? { deltaUnit: "%" } : {}),
       score,
       hint,
       explain: d.explain,

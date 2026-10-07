@@ -3435,3 +3435,7 @@ td.chg.worse {
 .cl-foot .cl-fine {
   margin: 0 auto 0 0;
 }
+.mg-pct {
+  font-style: normal;
+  color: var(--ink-soft);
+}
