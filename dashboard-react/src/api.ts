@@ -1,7 +1,7 @@
 // Thin client for the local Voice Garden server (server.py). When the app runs
 // as plain static files (no server), `health()` fails and the UI hides the
 // "add a take" features instead of breaking.
-import type { ClaudeAnalysis, RecordingDetail, LabEntry, MimicAttempt, MimicClip, Passage, Recording, Settings, TargetVoice } from "./types";
+import type { ConvoAnswer, ClaudeAnalysis, RecordingDetail, LabEntry, MimicAttempt, MimicClip, Passage, Recording, Settings, TargetVoice } from "./types";
 
 const base = () => `${import.meta.env.BASE_URL}api`;
 
@@ -120,6 +120,7 @@ export interface ImportResult {
   added_lab?: number;
   added_clips?: number;
   added_attempts?: number;
+  added_answers?: number;
   skipped: number;
   backup: string | null;
 }
@@ -144,7 +145,7 @@ export const restoreBackup = (name: string) =>
 
 export interface TrashItem {
   name: string;
-  kind: "take" | "target" | "lab" | "clip" | "attempt";
+  kind: "take" | "target" | "lab" | "clip" | "attempt" | "answer";
   label: string;
   date: string;
   id: number;
@@ -261,3 +262,65 @@ export const claudeAnalyze = (id: number) =>
   sendJson("POST", `${base()}/recordings/${id}/claude`).then((r) => json<ClaudeAnalysis>(r));
 export const claudeForget = (id: number) =>
   sendJson("DELETE", `${base()}/recordings/${id}/claude`).then((r) => json<unknown>(r));
+
+// ---------------------------------------------------------- Conversation tab
+export const listAnswers = () =>
+  fetch(`${base()}/convo/answers`, { cache: "no-store" }).then((r) => json<ConvoAnswer[]>(r));
+export function uploadAnswer(
+  file: Blob,
+  filename: string,
+  f: {
+    session_id: string;
+    session_started: string;
+    mode: "practice" | "test";
+    deck: string;
+    prompt: string;
+    prompt_by: ConvoAnswer["prompt_by"];
+    turn: number;
+    think_s: number;
+    transcript: string;
+  },
+): Promise<ConvoAnswer> {
+  const fd = new FormData();
+  fd.append("file", file, filename);
+  for (const [k, v] of Object.entries(f)) fd.append(k, String(v));
+  return fetch(`${base()}/convo/answers`, { method: "POST", body: fd }).then((r) => json<ConvoAnswer>(r));
+}
+export const deleteAnswer = (id: number) =>
+  sendJson("DELETE", `${base()}/convo/answers/${id}`).then((r) => json<unknown>(r));
+export const deleteSession = (sid: string) =>
+  sendJson("DELETE", `${base()}/convo/sessions/${encodeURIComponent(sid)}`).then((r) => json<unknown>(r));
+
+export interface SttStatus {
+  engine: boolean;
+  installed: boolean;
+  enabled: boolean;
+  model: string;
+  license: string;
+  download_mb: number;
+  folder: string;
+  downloading: boolean;
+  done: number;
+  total: number;
+  error: string | null;
+  phase: string | null;
+}
+export const sttStatus = () => fetch(`${base()}/stt/status`, { cache: "no-store" }).then((r) => json<SttStatus>(r));
+export const sttInstall = () => sendJson("POST", `${base()}/stt/install`).then((r) => json<SttStatus>(r));
+export const sttRemove = () => sendJson("DELETE", `${base()}/stt`).then((r) => json<SttStatus>(r));
+export function transcribe(file: Blob, filename: string): Promise<{ text: string; audio_s: number; took_s: number }> {
+  const fd = new FormData();
+  fd.append("file", file, filename);
+  return fetch(`${base()}/stt/transcribe`, { method: "POST", body: fd }).then((r) =>
+    json<{ text: string; audio_s: number; took_s: number }>(r),
+  );
+}
+export interface PartnerTurn {
+  who: "partner" | "you";
+  text: string;
+}
+export const convoReply = (body: {
+  scenario: { kind: "chat" | "roleplay"; title: string; setup: string; partner?: string };
+  turns: PartnerTurn[];
+  final?: boolean;
+}) => sendJson("POST", `${base()}/convo/reply`, body).then((r) => json<{ text: string; model: string; via: string }>(r));

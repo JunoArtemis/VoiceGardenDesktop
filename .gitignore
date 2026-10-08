@@ -44,3 +44,4 @@ desktop/dist/
 build/pyinstaller/
 build/pyinstaller-work/
 !desktop/build/
+models/

@@ -39,7 +39,7 @@ export function ClaudeToggle({ on, onChange }: { on: boolean; onChange: (v: bool
   );
 }
 
-function Setup({
+export function ClaudeSetup({
   status,
   onStatus,
   onClose,
@@ -272,7 +272,7 @@ export function ClaudePanel({
         )}
       </div>
 
-      {showSetup && <Setup status={status} onStatus={onStatus} onClose={status.route ? () => setSetupOpen(false) : undefined} />}
+      {showSetup && <ClaudeSetup status={status} onStatus={onStatus} onClose={status.route ? () => setSetupOpen(false) : undefined} />}
 
       {status.route && !r && !working && (
         <div className="cl-ask">

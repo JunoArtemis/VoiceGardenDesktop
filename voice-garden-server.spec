@@ -4,20 +4,25 @@
 # NOTE: the result bundles Praat/parselmouth (GPLv3) and ffmpeg, so any copy you
 # distribute is covered by the GPLv3 (see README).
 import imageio_ffmpeg
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+# on-device speech recognition (sherpa-onnx + ONNX Runtime); the model itself is
+# downloaded by the app on first use, not bundled
+sherpa_datas, sherpa_bins, sherpa_hidden = collect_all("sherpa_onnx")
+sherpa_datas = [d for d in sherpa_datas if "/include/" not in d[0].replace("\\", "/")]
 
 a = Analysis(
     ["server.py"],
     pathex=["."],
-    binaries=[(ffmpeg, "imageio_ffmpeg/binaries")],
-    datas=[],
+    binaries=[(ffmpeg, "imageio_ffmpeg/binaries"), *sherpa_bins],
+    datas=[*sherpa_datas],
     hiddenimports=[
         *collect_submodules("uvicorn"),
         "multipart",
         "python_multipart",
         "certifi",
+        *sherpa_hidden,
     ],
     excludes=["tkinter", "matplotlib", "IPython", "pytest"],
     noarchive=False,

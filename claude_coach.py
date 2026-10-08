@@ -192,21 +192,31 @@ def parse_result(text: str) -> dict:
 
 # --------------------------------------------------------- route 1: the API ---
 def _ssl_context() -> ssl.SSLContext:
-    """Bundled CA certificates: the packaged app's Python can't always find the
-    operating system's (notably on macOS)."""
+    """Trust the bundled CA list (the packaged app's Python can't always find the
+    operating system's, notably on macOS) plus the system's and any configured
+    SSL_CERT_FILE / REQUESTS_CA_BUNDLE (e.g. a company proxy's certificate)."""
+    ctx = ssl.create_default_context()
     try:
         import certifi
 
-        return ssl.create_default_context(cafile=certifi.where())
-    except ImportError:
-        return ssl.create_default_context()
+        ctx.load_verify_locations(cafile=certifi.where())
+    except (ImportError, OSError):
+        pass
+    for env in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"):
+        path = os.environ.get(env)
+        if path and os.path.isfile(path):
+            try:
+                ctx.load_verify_locations(cafile=path)
+            except (OSError, ssl.SSLError):
+                pass
+    return ctx
 
 
-def run_api(key: str, model: str, user: str) -> tuple[str, str]:
+def run_api(key: str, model: str, user: str, system: str = SYSTEM_PROMPT, max_tokens: int = 3000) -> tuple[str, str]:
     body = json.dumps({
         "model": model or DEFAULT_API_MODEL,
-        "max_tokens": 3000,
-        "system": SYSTEM_PROMPT,
+        "max_tokens": max_tokens,
+        "system": system,
         "messages": [{"role": "user", "content": user}],
     }).encode()
     req = urllib.request.Request(API_URL, data=body, method="POST", headers={
@@ -301,15 +311,17 @@ def cli_info(force: bool = False) -> dict | None:
     return info
 
 
-def run_cli(cli: str, model: str, user: str) -> tuple[str, str]:
+def run_cli(cli: str, model: str, user: str, system: str = SYSTEM_PROMPT,
+            instruction: str = "Analyze the voice-training data on standard input. Reply with only the JSON object.",
+            ) -> tuple[str, str]:
     with tempfile.TemporaryDirectory(prefix="vg-claude-") as tmp:
         sp = Path(tmp) / "system.txt"
-        sp.write_text(SYSTEM_PROMPT, encoding="utf-8")
+        sp.write_text(system, encoding="utf-8")
         args = [cli, "-p", "--output-format", "json", "--system-prompt-file", str(sp),
                 "--tools", "", "--disallowedTools", "mcp__*", "--no-session-persistence", "--max-turns", "2"]
         if model:
             args += ["--model", model]
-        args.append("Analyze the voice-training data on standard input. Reply with only the JSON object.")
+        args.append(instruction)
         try:
             out = subprocess.run(args, input=user, capture_output=True, text=True, encoding="utf-8", check=False,
                                  timeout=TIMEOUT_S, cwd=tmp, env=_cli_env(cli), **_popen_kw())
@@ -329,7 +341,12 @@ def run_cli(cli: str, model: str, user: str) -> tuple[str, str]:
     if isinstance(usage, dict) and usage:
         # Claude Code also uses a small model for background chores; report the
         # one that wrote the answer (the most output tokens)
-        used = max(usage, key=lambda m: (usage[m] or {}).get("outputTokens", 0) if isinstance(usage[m], dict) else 0)
+        def out_tokens(m: str) -> int:
+            return (usage[m] or {}).get("outputTokens", 0) if isinstance(usage[m], dict) else 0
+
+        named = [m for m in usage if model and model in m]
+        main = [m for m in usage if "haiku" not in m] or list(usage)
+        used = max(named or main, key=out_tokens)
     return str(res.get("result", "")), used or "Claude Code default"
 
 
@@ -388,3 +405,66 @@ def analyze(take: dict, detail: dict | None, history: list[dict], targets: list[
     except (ValueError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"Couldn't read Claude's answer ({exc})") from exc
     return {"via": via, "model": model, "result": result}
+
+
+# ------------------------------------------------- conversation partner ---
+PARTNER_PROMPT = """You are a warm, curious conversation partner inside Voice Garden, a voice-training app.
+The person is practising keeping their trained (feminine) voice steady while they think and talk
+spontaneously, so the conversation itself is the exercise. Your job is to keep them talking naturally.
+
+How to reply:
+- Speak like a person in a relaxed spoken conversation: 1–3 short sentences, plain words, no lists,
+  no emoji, no markdown, nothing that sounds odd when read aloud by a speech synthesizer.
+- React specifically to what they just said (a detail, a feeling, a surprise), then ask ONE open
+  question that invites a 30–60 second answer. Vary question types: stories, opinions, why/how,
+  "what was that like", hypotheticals.
+- Their words come from automatic speech recognition and may contain mistakes; go with the most
+  likely meaning and never point out transcription errors.
+- Never mention their voice, pitch, training or this app, and never give voice advice — just converse.
+- If they seem stuck or say very little, make the next question easier and more concrete.
+- Stay kind and inclusive. If a topic seems uncomfortable for them, gently move to something lighter.
+- In a role-play scenario, stay in your role (for example a receptionist or a barista) and keep it
+  realistic and friendly; end the scenario politely when it's naturally finished.
+- When told this is the final turn, wrap up warmly in one or two sentences without a new question.
+
+Reply with only the words you will say."""
+
+
+def _partner_request(scenario: dict, turns: list[dict], final: bool) -> str:
+    lines = []
+    kind = scenario.get("kind", "chat")
+    if kind == "roleplay":
+        lines.append(f"Role-play scenario: {scenario.get('title', '')}. {scenario.get('setup', '')}")
+        lines.append(f"You play: {scenario.get('partner', 'the other person')}.")
+    else:
+        lines.append(f"Conversation theme: {scenario.get('title', 'getting to know each other')}. "
+                     f"{scenario.get('setup', '')}")
+    if not turns:
+        lines.append("Start the conversation now with a friendly opening line and your first question.")
+    else:
+        lines.append("Conversation so far:")
+        for t in turns[-16:]:
+            who = "You" if t.get("who") == "partner" else "Them"
+            lines.append(f"{who}: {str(t.get('text', '')).strip() or '(they said very little)'}")
+        lines.append("This is the final turn: wrap up warmly." if final else "Your reply:")
+    return "\n".join(lines)
+
+
+def converse(scenario: dict, turns: list[dict], final: bool, *, key: str | None, api_model: str,
+             cli_model: str) -> dict:
+    """The partner's next line (plain text)."""
+    user = _partner_request(scenario, turns, final)
+    if key:
+        text, model = run_api(key, api_model, user, system=PARTNER_PROMPT, max_tokens=300)
+        via = "api"
+    else:
+        cli = find_cli()
+        if not cli:
+            raise RuntimeError("No way to reach Claude yet: add an API key, or install and sign in to Claude Code")
+        text, model = run_cli(cli, cli_model, user, system=PARTNER_PROMPT,
+                              instruction="Reply as the conversation partner described above.")
+        via = "claude-code"
+    text = re.sub(r"[*_#`]+", "", text).strip().strip('"').strip()
+    if not text:
+        raise RuntimeError("Claude didn't reply")
+    return {"text": text, "model": model, "via": via}

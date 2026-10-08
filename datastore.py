@@ -34,16 +34,18 @@ APP_ID = "voice-garden"
 #   lab      — the Analyze tab's one-off clips (never part of trends/coaching)
 #   clip     — the Mimic game's sample clips
 #   attempt  — the user's recorded attempts at those clips (clip_id links them)
+#   answer   — Conversation-tab answers (session_id groups one session's turns)
 COLLECTIONS = {
     "lab": ("lab.json", "lab/"),
     "clip": ("mimic_clips.json", "mimic/clips/"),
     "attempt": ("mimic_attempts.json", "mimic/attempts/"),
+    "answer": ("convo_answers.json", "convo/answers/"),
 }
 JSON_FILES = (
     "recordings.json", "targets.json", "settings.json", "passages.json",
     *(j for j, _ in COLLECTIONS.values()),
 )
-DIRS = ("audio", "analysis", "originals", "targets", "lab", "mimic")
+DIRS = ("audio", "analysis", "originals", "targets", "lab", "mimic", "convo")
 AUTO_BACKUPS_KEPT = 12
 
 NORTH_WIND = (
@@ -321,7 +323,8 @@ class DataStore:
             shutil.rmtree(aside, ignore_errors=True)
         return {"added_recordings": len(recs), "added_targets": len(self.targets()),
                 "added_lab": len(self.items("lab")), "added_clips": len(self.items("clip")),
-                "added_attempts": len(self.items("attempt")), "skipped": 0}
+                "added_attempts": len(self.items("attempt")),
+                "added_answers": len(self.items("answer")), "skipped": 0}
 
     @staticmethod
     def _fingerprint(base: Path, entry: dict) -> str | None:
@@ -392,8 +395,8 @@ class DataStore:
         self.save_passages(ps)
         # analysis history + game clips (+ their attempts, re-linked to new clip ids)
         clip_ids: dict[int, int] = {}
-        added_k = {"lab": 0, "clip": 0, "attempt": 0}
-        for kind in ("lab", "clip", "attempt"):
+        added_k = {"lab": 0, "clip": 0, "attempt": 0, "answer": 0}
+        for kind in ("lab", "clip", "attempt", "answer"):
             items = self.items(kind)
             seen_k = {fp for i in items if (fp := self._fingerprint(self.data, i))}
             next_k = max((i["id"] for i in items), default=0) + 1
@@ -417,7 +420,8 @@ class DataStore:
                 added_k[kind] += 1
             self.save_items(kind, items)
         return {"added_recordings": added_r, "added_targets": added_t, "added_lab": added_k["lab"],
-                "added_clips": added_k["clip"], "added_attempts": added_k["attempt"], "skipped": skipped}
+                "added_clips": added_k["clip"], "added_attempts": added_k["attempt"],
+                "added_answers": added_k["answer"], "skipped": skipped}
 
     # --------------------------------------------------------------- trash ---
     def _move_files(self, entry: dict, box: Path) -> None:

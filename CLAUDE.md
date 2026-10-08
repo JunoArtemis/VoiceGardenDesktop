@@ -354,8 +354,8 @@ The app no longer *needs* an agent. Pieces:
   `Resources`. Target voices also appear as lavender ◆ in `MetricModal`. Lavender `#b6a2f0`
   = target. Never blue.
 - **Data safety (`datastore.py`):** all user data is in ONE folder (whitelist: the
-  `recordings/targets/settings/passages/lab/mimic_clips/mimic_attempts.json` files +
-  `audio/ analysis/ originals/ targets/ lab/ mimic/`).
+  `recordings/targets/settings/passages/lab/mimic_clips/mimic_attempts/convo_answers.json`
+  files + `audio/ analysis/ originals/ targets/ lab/ mimic/ convo/`).
   `data_version.json` holds the data format (`DATA_FORMAT`) plus the last app version. Put
   future schema migrations in `DataStore.startup()`, and never break reading older data. A
   backup zip (`backups/auto-…`) is written when the app version changes and before every
@@ -384,8 +384,9 @@ The app no longer *needs* an agent. Pieces:
 - **Reading passages:** `passages.json` (seeded with the public-domain "North Wind and the
   Sun"), default in `settings.default_passage`. Takes store `passage_id`/`passage_name`.
   UI in `PassagePicker.tsx`.
-- **Tabs** (`App.tsx`, hash routes `#/analyze`, `#/mimic`; Garden is the default). The
-  Garden is everything above. The other two never touch takes, trends or the coach.
+- **Tabs** (`App.tsx`, hash routes `#/analyze`, `#/mimic`, `#/talk`; Garden is the
+  default). The Garden is everything above. The other tabs never change takes, trends or
+  the coach (Conversation only *reads* the last takes as its baseline).
 - **🔬 Analyze tab (`components/AnalyzeTab.tsx`):** one-off clips go to the `lab` collection
   (`lab.json` + `lab/audio|analysis|originals/`), via `/api/lab` (POST, PATCH, DELETE →
   trash, `POST /api/lab/{id}/to-target` copies one into targets). The tab shows the same
@@ -440,6 +441,41 @@ The app no longer *needs* an agent. Pieces:
     `/api/claude/status` (`busy`, `errors`).
   - **Comparison:** the panel compares Claude's `lead.area` with the rules engine's lead
     and says whether they agree. Claude is never shown the engine's answer.
+- **💬 Conversation tab (`src/convo/`, hash `#/talk`):** spontaneous-speech practice.
+  - **Content:** `decks.ts` holds the prompt decks (original questions), the scripted
+    role-play `SCENARIOS` (partner lines that work whatever you say: opener → turns →
+    closing) and `INTERJECTIONS`. Custom questions live in `settings.convo_custom_prompts`.
+  - **The session (`Session.tsx`):** an async script runs speak → think → record → (background)
+    transcribe + upload, then repeats.
+    - One `LiveMic` stream (`live.ts`) per session. It has an adaptive noise floor for
+      "end my turn after 3 s of quiet" and a decimated autocorrelation pitch tracker
+      for Practice mode's light.
+    - Prompts are spoken with `speechSynthesis`, with a timeout fallback because
+      headless/voice-less engines never fire `onend`.
+    - Each answer is posted to `POST /api/convo/answers` (collection `answer`,
+      `convo_answers.json`, `convo/answers/…`) with `session_id`, the prompt, mode and
+      think time; the transcript arrives later.
+  - **Results (`Results.tsx`):** duration-weighted means compared with the last 3 Garden
+    takes (`GAP_METRICS` with direction and noise thresholds), plus drift (first vs last
+    12 s of voicing, for answers ≥ 25 s). Sessions are grouped by `session_id`; deleting a
+    session trashes each answer.
+  - **Speech-to-text (`stt.py`):** sherpa-onnx with the Parakeet TDT 0.6B v2 int8 export.
+    - The app downloads the model on first use (`POST /api/stt/install`). The download
+      is resumable, retried, and unpacked with `tarfile` `filter="data"`. The model lives
+      in `<backups>/../models` (`VOICE_GARDEN_MODELS` overrides), never in the data
+      folder, so exports stay small.
+    - `POST /api/stt/transcribe` splits answers longer than 45 s at their quietest point.
+    - Speed: ~0.17× real time on a 2-core VM, so a few seconds per answer on a laptop.
+      Moonshine was tested and dropped words on longer answers.
+    - Whisper wasn't needed; NeMo/PyTorch would add gigabytes and is hard to package.
+  - **Claude partner:** `claude_coach.converse()` with `PARTNER_PROMPT` (1–3 spoken
+    sentences, react then ask one open question, never comment on the voice, stay in
+    role-play roles). It's called via `POST /api/convo/reply {scenario, turns, final}`
+    over the same API-key / Claude Code routes as the coach analysis, and needs
+    `stt_enabled`.
+  - **SSL:** `_ssl_context()` in `stt.py`/`claude_coach.py` trusts certifi plus the system
+    and `SSL_CERT_FILE`/`REQUESTS_CA_BUNDLE` (company proxies).
+  - **Packaging:** the PyInstaller spec uses `collect_all("sherpa_onnx")`.
 - **Desktop:** `desktop/main.js` (Electron) spawns the server (a PyInstaller binary from
   `voice-garden-server.spec` when packaged; `uv run server.py` in dev) on port 47615 when
   free, and only grants the microphone permission. `build-mac-app.command` builds,

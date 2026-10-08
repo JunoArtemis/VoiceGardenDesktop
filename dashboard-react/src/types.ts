@@ -135,6 +135,20 @@ export interface MimicAttempt extends Omit<Recording, "label"> {
   name: string;
 }
 
+// One spoken answer in the Conversation tab (session_id groups a session).
+export interface ConvoAnswer extends Omit<Recording, "label"> {
+  name: string;
+  session_id: string;
+  session_started: string;
+  mode: "practice" | "test";
+  deck: string;
+  prompt: string;
+  prompt_by: "deck" | "claude" | "script" | "custom";
+  turn: number;
+  think_s: number;
+  transcript: string;
+}
+
 // App settings persisted by the local server (settings.json).
 export interface Settings {
   active_targets: number[];
@@ -146,6 +160,8 @@ export interface Settings {
   claude_auto?: boolean;
   claude_api_model?: string;
   claude_cli_model?: string;
+  stt_enabled?: boolean;
+  convo_custom_prompts?: string[];
 }
 
 export interface Passage {

@@ -25,6 +25,7 @@ const TRASH_KIND: Record<string, string> = {
   lab: "analyzed clip",
   clip: "mimic clip (with its attempts)",
   attempt: "mimic attempt",
+  answer: "conversation answer",
 };
 
 export function DataPanel({ onChanged, version }: { onChanged: () => void; version: number }) {
@@ -53,6 +54,7 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
     if (r.added_lab) parts.push(`${r.added_lab} analyzed clip${r.added_lab === 1 ? "" : "s"}`);
     if (r.added_clips) parts.push(`${r.added_clips} mimic clip${r.added_clips === 1 ? "" : "s"}`);
     if (r.added_attempts) parts.push(`${r.added_attempts} mimic attempt${r.added_attempts === 1 ? "" : "s"}`);
+    if (r.added_answers) parts.push(`${r.added_answers} conversation answer${r.added_answers === 1 ? "" : "s"}`);
     setMsg({
       ok: true,
       text: `${what}: ${r.mode === "replace" ? "loaded" : "added"} ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]}${

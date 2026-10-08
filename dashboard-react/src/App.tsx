@@ -26,6 +26,7 @@ import { ClaudePanel, ClaudeToggle } from "./coach/ClaudePanel";
 import { DataPanel } from "./components/DataPanel";
 import { AnalyzeTab } from "./components/AnalyzeTab";
 import { MimicTab } from "./mimic/MimicTab";
+import { ConvoTab } from "./convo/ConvoTab";
 import * as api from "./api";
 import {
   AnnotationsProvider,
@@ -43,15 +44,16 @@ import {
   BulbIcon,
 } from "./components/icons";
 
-type TabKey = "garden" | "analyze" | "mimic";
+type TabKey = "garden" | "analyze" | "mimic" | "talk";
 const TABS: { key: TabKey; label: string; emoji: string }[] = [
   { key: "garden", label: "Garden", emoji: "🌷" },
   { key: "analyze", label: "Analyze", emoji: "🔬" },
   { key: "mimic", label: "Mimic", emoji: "🎭" },
+  { key: "talk", label: "Conversation", emoji: "💬" },
 ];
 const readTab = (): TabKey => {
   const h = window.location.hash.replace(/^#\/?/, "");
-  return h === "analyze" || h === "mimic" ? h : "garden";
+  return h === "analyze" || h === "mimic" || h === "talk" ? h : "garden";
 };
 
 export function App() {
@@ -310,6 +312,18 @@ export function App() {
             loadTargets();
             api.getSettings().then((s) => setActiveTargetIds(s.active_targets)).catch(() => {});
           }}
+        />
+      )}
+
+      {tab === "talk" && (
+        <ConvoTab
+          apiOk={apiOk}
+          takes={R}
+          floor={floorHz ?? 165}
+          claude={claude}
+          onClaude={setClaude}
+          version={dataVersion}
+          onDataChanged={() => setDataVersion((v) => v + 1)}
         />
       )}
 
@@ -645,7 +659,7 @@ export function App() {
       </>)}
 
       {/* 💡 Cheat sheet */}
-      {tab !== "mimic" && (
+      {tab !== "mimic" && tab !== "talk" && (
       <section>
         <h2 className="section-title">
           <BulbIcon /> What do these mean?

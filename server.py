@@ -34,6 +34,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -53,6 +54,7 @@ from starlette.background import BackgroundTask
 
 import analyze as az
 import claude_coach as cc
+import stt as speech
 from datastore import DataStore
 
 az.utf8_stdio()  # before anything prints (Windows pipes default to cp1252)
@@ -73,6 +75,9 @@ DEFAULT_SETTINGS = {
     "claude_auto": False,
     "claude_api_model": cc.DEFAULT_API_MODEL,
     "claude_cli_model": "",
+    # Conversation tab
+    "stt_enabled": False,
+    "convo_custom_prompts": [],
 }
 FLOOR_RANGE = (100.0, 250.0)
 # Backups live NEXT TO the data folder (desktop: …/Voice Garden/backups), or in
@@ -101,7 +106,7 @@ _METRIC_KEYS = ("duration_s", "pitch", "formants", "voice_quality", "intensity",
                 "register", "analysis_version")
 
 
-ALL_KINDS = ("take", "target", "lab", "clip", "attempt")
+ALL_KINDS = ("take", "target", "lab", "clip", "attempt", "answer")
 
 
 def _pending_work() -> list[tuple[str, int]]:
@@ -275,7 +280,12 @@ def put_settings(body: dict):
             raise HTTPException(400, f"register_floor must be between {FLOOR_RANGE[0]:.0f} and {FLOOR_RANGE[1]:.0f} Hz")
         body["register_floor"] = float(fl)
         body["register_floor_custom"] = True
-    for k in ("claude_enabled", "claude_auto"):
+    if "convo_custom_prompts" in body:
+        cp = body["convo_custom_prompts"]
+        if not isinstance(cp, list):
+            raise HTTPException(400, "convo_custom_prompts must be a list")
+        body["convo_custom_prompts"] = [str(x).strip()[:400] for x in cp if str(x).strip()][:500]
+    for k in ("claude_enabled", "claude_auto", "stt_enabled"):
         if k in body:
             body[k] = bool(body[k])
     if body.get("claude_api_model", cc.DEFAULT_API_MODEL) not in cc.API_MODELS:
@@ -712,6 +722,122 @@ def claude_forget(rec_id: int):
     return {"ok": True}
 
 
+# ------------------------------------------------- API: Conversation tab ---
+# Models (speech-to-text) live beside the data and backups folders, never in
+# the data folder, so exports and backups stay small.
+MODELS = Path(os.environ.get("VOICE_GARDEN_MODELS") or (BACKUPS.parent / "models")).expanduser()
+STT = speech.SpeechToText(MODELS)
+MAX_ANSWER_S = 150.0
+
+
+@app.get("/api/convo/answers")
+def list_answers():
+    return STORE.items("answer")
+
+
+@app.post("/api/convo/answers")
+def add_answer(
+    file: UploadFile = File(...),  # noqa: B008 - FastAPI idiom
+    session_id: str = Form(...),
+    session_started: str = Form(""),
+    mode: str = Form("test"),
+    deck: str = Form(""),
+    prompt: str = Form(""),
+    prompt_by: str = Form("deck"),
+    turn: int = Form(0),
+    think_s: float = Form(0.0),
+    transcript: str = Form(""),
+):
+    src = _save_upload(file)
+    return _add_to("answer", src, {
+        "name": prompt.strip()[:120] or f"answer {turn + 1}",
+        "session_id": session_id.strip()[:64],
+        "session_started": session_started.strip(),
+        "mode": "practice" if mode == "practice" else "test",
+        "deck": deck.strip()[:80],
+        "prompt": prompt.strip(),
+        "prompt_by": prompt_by if prompt_by in ("deck", "claude", "script", "custom") else "deck",
+        "turn": int(turn),
+        "think_s": round(float(think_s), 1),
+        "transcript": transcript.strip(),
+    })
+
+
+@app.patch("/api/convo/answers/{item_id}")
+def edit_answer(item_id: int, body: dict):
+    return _patch("answer", item_id, body, ("transcript", "note"))
+
+
+@app.delete("/api/convo/answers/{item_id}")
+def delete_answer(item_id: int):
+    return _trash("answer", item_id)
+
+
+@app.delete("/api/convo/sessions/{session_id}")
+def delete_session(session_id: str):
+    ids = [a["id"] for a in STORE.items("answer") if a.get("session_id") == session_id]
+    if not ids:
+        raise HTTPException(404, "No such session")
+    for i in ids:
+        _trash("answer", i)
+    return {"deleted": len(ids)}
+
+
+@app.get("/api/stt/status")
+def stt_status():
+    return {**STT.status(), "enabled": bool(_settings().get("stt_enabled"))}
+
+
+@app.post("/api/stt/install")
+def stt_install():
+    if not speech.engine_available():
+        raise HTTPException(500, "The speech engine isn't included in this build")
+    STT.install_async()
+    return stt_status()
+
+
+@app.delete("/api/stt")
+def stt_remove():
+    STT.remove()
+    return stt_status()
+
+
+@app.post("/api/stt/transcribe")
+def stt_transcribe(file: UploadFile = File(...)):  # noqa: B008 - FastAPI idiom
+    if not STT.installed():
+        raise HTTPException(409, "The speech model isn't installed")
+    src = _save_upload(file)
+    try:
+        wav = src.parent / "speech.wav"
+        az.prepare_wav(src, wav)
+        sound = az.load_sound(wav)
+        dur = sound.get_total_duration()
+        if dur > MAX_ANSWER_S + 5:
+            raise HTTPException(400, "That recording is too long to transcribe here")
+        t0 = time.perf_counter()
+        text = STT.transcribe(sound)
+        return {"text": text, "audio_s": round(dur, 1), "took_s": round(time.perf_counter() - t0, 1)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    finally:
+        shutil.rmtree(src.parent, ignore_errors=True)
+
+
+@app.post("/api/convo/reply")
+def convo_reply(body: dict):
+    """The Claude conversation partner's next line."""
+    if not _claude_route():
+        raise HTTPException(400, "Add an API key or install Claude Code first")
+    s = _settings()
+    scenario = body.get("scenario") if isinstance(body.get("scenario"), dict) else {}
+    turns = [t for t in body.get("turns") or [] if isinstance(t, dict)]
+    try:
+        return cc.converse(scenario, turns, bool(body.get("final")), key=KEYS.get(),
+                           api_model=s["claude_api_model"], cli_model=s["claude_cli_model"])
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
 # ----------------------------------------------------------- API: passages ---
 @app.get("/api/passages")
 def list_passages():
@@ -873,7 +999,7 @@ def targets_json():
 
 
 def mount_static(static_dir: Path | None) -> None:
-    for sub in ("audio", "analysis", "originals", "targets", "lab", "mimic"):
+    for sub in ("audio", "analysis", "originals", "targets", "lab", "mimic", "convo"):
         (DATA / sub).mkdir(parents=True, exist_ok=True)
         app.mount(f"/{sub}", StaticFiles(directory=DATA / sub), name=sub)
     if static_dir and static_dir.is_dir():

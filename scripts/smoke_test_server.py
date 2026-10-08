@@ -93,6 +93,10 @@ def main() -> int:
                 st = json.load(r)
             assert st["enabled"] is False and "route" in st, st
             print("claude status ok:", st["route"])
+            with urllib.request.urlopen(f"{base}/api/stt/status", timeout=60) as r:
+                sst = json.load(r)
+            assert sst["engine"] is True, sst  # speech engine bundled and importable
+            print("speech engine ok, model installed:", sst["installed"])
 
             def post(url: str, fields: dict[str, str]) -> dict:
                 body, ctype = multipart(fields, "file", SAMPLE)
@@ -108,6 +112,9 @@ def main() -> int:
             # attempts are conformed to exactly the clip's length
             assert abs(att["duration_s"] - clip["duration_s"]) < 0.03, (att["duration_s"], clip["duration_s"])
             print("mimic:", clip["duration_s"], att["duration_s"])
+            ans = post("/api/convo/answers", {"session_id": "ci-session", "prompt": "ci prompt", "turn": "0"})
+            assert ans["session_id"] == "ci-session" and ans["pitch"]["mean_hz"], ans
+            print("conversation answer ok")
 
             out = Path(tmp) / "export.zip"
             with urllib.request.urlopen(f"{base}/api/export", timeout=60) as r:
