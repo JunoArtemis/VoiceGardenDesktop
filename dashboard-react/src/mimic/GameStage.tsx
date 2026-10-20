@@ -263,6 +263,7 @@ export function GameStage({
               aria-label="Listening speed"
               title="Listening speed (attempts are always recorded at full speed)"
             >
+              <option value={0.5}>0.5×</option>
               <option value={0.75}>0.75×</option>
               <option value={1}>1×</option>
             </select>

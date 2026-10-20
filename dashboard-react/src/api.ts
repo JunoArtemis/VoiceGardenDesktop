@@ -293,6 +293,8 @@ export const deleteSession = (sid: string) =>
 
 export interface SttStatus {
   engine: boolean;
+  /** why the engine couldn't load, when it couldn't */
+  engine_error?: string | null;
   installed: boolean;
   enabled: boolean;
   model: string;

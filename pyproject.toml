@@ -11,5 +11,6 @@ dependencies = [
     "praat-parselmouth>=0.4.7",
     "python-multipart>=0.0.32",
     "sherpa-onnx>=1.13.8",
+    "sherpa-onnx-core>=1.13.8",
     "uvicorn>=0.30",
 ]

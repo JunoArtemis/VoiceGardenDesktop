@@ -73,7 +73,10 @@ function SpeechSetup({ stt, onStt }: { stt: api.SttStatus | null; onStt: (s: api
         Uses {stt.model}; your audio never leaves this computer.
       </p>
       {!stt.engine ? (
-        <p className="ntm-err">The speech engine isn't included in this build.</p>
+        <p className="ntm-err">
+          The speech engine couldn't load in this build{stt.engine_error ? ` (${stt.engine_error})` : ""}. Rebuilding the
+          app after updating fixes this.
+        </p>
       ) : stt.installed ? (
         <div className="cv-row">
           <label className="cv-check">

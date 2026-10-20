@@ -38,13 +38,18 @@ SAMPLE_RATE = 16000
 MAX_CHUNK_S = 45.0  # long answers are split at quiet points into pieces this long
 
 
-def engine_available() -> bool:
+def engine_error() -> str | None:
+    """Why the speech engine can't load (None when it can)."""
     try:
         import sherpa_onnx  # noqa: F401
 
-        return True
-    except ImportError:
-        return False
+        return None
+    except Exception as exc:  # noqa: BLE001 - ImportError or a native-library load failure
+        return f"{type(exc).__name__}: {exc}"
+
+
+def engine_available() -> bool:
+    return engine_error() is None
 
 
 def _ssl_context() -> ssl.SSLContext:
@@ -83,6 +88,7 @@ class SpeechToText:
     def status(self) -> dict:
         return {
             "engine": engine_available(),
+            "engine_error": engine_error(),
             "installed": self.installed(),
             "model": MODEL["name"],
             "license": MODEL["license"],

@@ -11,6 +11,10 @@ ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 # downloaded by the app on first use, not bundled
 sherpa_datas, sherpa_bins, sherpa_hidden = collect_all("sherpa_onnx")
 sherpa_datas = [d for d in sherpa_datas if "/include/" not in d[0].replace("\\", "/")]
+# the compiled libraries come from the separate sherpa-onnx-core package; if
+# it's missing the app silently loses speech recognition, so fail the build
+if not any("onnxruntime" in src.lower() for src, _ in sherpa_bins):
+    raise SystemExit("sherpa-onnx-core (ONNX Runtime) is missing from the environment — run `uv sync` and rebuild")
 
 a = Analysis(
     ["server.py"],
