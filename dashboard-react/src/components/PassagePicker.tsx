@@ -151,8 +151,9 @@ export function PassagePicker({
           {show ? "hide text" : "show text"}
         </button>
       </div>
-      {canEdit && !disabled && (
-        <div className="pp-tools">
+      {canEdit && (
+        // hidden (not removed) while recording, so the passage text below doesn't jump
+        <div className="pp-tools" style={disabled ? { visibility: "hidden" } : undefined} aria-hidden={disabled || undefined}>
           {selected && selected.id !== defaultId && (
             <button onClick={() => run(api.editPassage(selected.id, { make_default: true }), selected.id)}>
               ★ set as default

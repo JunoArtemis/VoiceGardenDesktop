@@ -1204,8 +1204,11 @@ a.legend-link {
   background: rgba(107, 88, 118, 0.28);
   backdrop-filter: blur(4px);
   display: grid;
-  place-items: center;
-  padding: 16px;
+  /* anchored to the top, not centred: if anything inside changes height, the
+     content above it (like the passage you're reading) doesn't move */
+  align-items: start;
+  justify-items: center;
+  padding: max(16px, 6vh) 16px 16px;
   overflow-y: auto;
 }
 .ntm {
@@ -1413,6 +1416,11 @@ a.legend-link {
   font-size: 12px;
   color: var(--ink-soft);
   margin: 8px 0 0;
+}
+.ntm-mic-hint {
+  /* room for the longest warning on two lines, so it never changes the layout */
+  min-height: 2.9em;
+  line-height: 1.45;
 }
 .ntm-actions {
   display: flex;
@@ -2721,6 +2729,8 @@ td.chg.worse {
   font-variant-numeric: tabular-nums;
   min-width: 80px;
   text-align: right;
+  line-height: 24px;
+  height: 24px;
 }
 .mg-remaining.ending b {
   display: inline-block;

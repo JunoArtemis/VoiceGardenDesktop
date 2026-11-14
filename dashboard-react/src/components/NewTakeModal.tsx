@@ -36,6 +36,10 @@ export function NewTakeModal({
   const [recState, setRecState] = useState<"idle" | "recording" | "done">("idle");
   const [elapsed, setElapsed] = useState(0);
   const [level, setLevel] = useState(0);
+  // mic warnings, debounced so they don't flicker on every pause or loud syllable
+  const [micHint, setMicHint] = useState<"quiet" | "clip" | null>(null);
+  const quietSince = useRef<number | null>(null);
+  const clipUntil = useRef(0);
   const recRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunks = useRef<Blob[]>([]);
@@ -81,6 +85,9 @@ export function NewTakeModal({
       recRef.current = rec;
       rec.start(250);
       t0.current = performance.now();
+      quietSince.current = null;
+      clipUntil.current = 0;
+      setMicHint(null);
       setRecState("recording");
       setBlob(null);
 
@@ -94,8 +101,17 @@ export function NewTakeModal({
         an.getFloatTimeDomainData(buf);
         let s = 0;
         for (const v of buf) s += v * v;
-        setLevel(Math.min(1, Math.sqrt(s / buf.length) * 6));
-        setElapsed((performance.now() - t0.current) / 1000);
+        const lv = Math.min(1, Math.sqrt(s / buf.length) * 6);
+        const now = performance.now();
+        setLevel(lv);
+        setElapsed((now - t0.current) / 1000);
+        // clipping: show for 3 s after the last clip; quiet: only after 2.5 s of real quiet
+        if (lv > 0.95) clipUntil.current = now + 3000;
+        if (lv < 0.04) quietSince.current ??= now;
+        else quietSince.current = null;
+        const quiet = quietSince.current !== null && now - quietSince.current > 2500 && now - t0.current > 3000;
+        const hint = now < clipUntil.current ? "clip" : quiet ? "quiet" : null;
+        setMicHint((h) => (h === hint ? h : hint));
         raf.current = requestAnimationFrame(tick);
       };
       tick();
@@ -179,10 +195,14 @@ export function NewTakeModal({
               </div>
               <span className="ntm-time">{recState === "idle" ? "0:00" : mmss(elapsed)}</span>
             </div>
-            {recState === "recording" && elapsed > 3 && level < 0.04 && (
-              <p className="ntm-hint">Very quiet — check the right microphone is selected and move a little closer.</p>
-            )}
-            {recState === "recording" && level > 0.95 && <p className="ntm-hint">That's clipping — back off the mic a little.</p>}
+            {/* always present with a fixed height, so the dialog never resizes while you read */}
+            <p className="ntm-hint ntm-mic-hint" aria-live="polite">
+              {recState === "recording" && micHint === "quiet"
+                ? "Very quiet — check the right microphone is selected and move a little closer."
+                : recState === "recording" && micHint === "clip"
+                  ? "That's clipping — back off the mic a little."
+                  : "\u00a0"}
+            </p>
           </div>
         ) : (
           <label
