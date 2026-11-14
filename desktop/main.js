@@ -7,6 +7,7 @@ const {
   app,
   BrowserWindow,
   Menu,
+  clipboard,
   dialog,
   session,
   shell,
@@ -178,8 +179,60 @@ function stopServer() {
   }
 }
 
+// Build info written by the dashboard build (vite.config.ts): version, the git
+// commit it was built from, and the build date.
+function readBuildInfo() {
+  const file = app.isPackaged
+    ? path.join(process.resourcesPath, "web", "build-info.json")
+    : path.join(REPO, "dashboard-react", "dist", "build-info.json");
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+function versionDetails() {
+  const info = readBuildInfo();
+  const built = info.date ? new Date(info.date) : null;
+  const lines = [
+    `Version ${app.getVersion()}${app.isPackaged ? "" : " (development)"}`,
+    `Build: ${info.commit || "unknown"}${built && !isNaN(built) ? ` · ${built.toLocaleString()}` : ""}`,
+    `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · ${process.platform} ${process.arch}`,
+    "",
+    `Data folder: ${dataDir}`,
+    `Backups folder: ${backupsDir}`,
+  ];
+  return { info, text: lines.join("\n") };
+}
+
+function showAbout() {
+  const { text } = versionDetails();
+  dialog
+    .showMessageBox(mainWindow ?? undefined, {
+      type: "info",
+      title: "About Voice Garden",
+      message: `Voice Garden ${app.getVersion()}`,
+      detail: text,
+      buttons: ["OK", "Copy Version Info"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    })
+    .then(({ response }) => {
+      if (response === 1) clipboard.writeText(`Voice Garden\n${text}`);
+    });
+}
+
 function buildMenu() {
   const isMac = process.platform === "darwin";
+  const { info } = versionDetails();
+  const versionLabel = `Version ${app.getVersion()}${info.commit ? ` (${info.commit})` : ""}`;
+  app.setAboutPanelOptions({
+    applicationName: "Voice Garden",
+    applicationVersion: app.getVersion(),
+    version: info.commit || "",
+  });
   const template = [
     ...(isMac ? [{ role: "appMenu" }] : []),
     {
@@ -213,6 +266,17 @@ function buildMenu() {
       ],
     },
     { role: "windowMenu" },
+    {
+      role: "help",
+      submenu: [
+        { label: "About Voice Garden", click: showAbout },
+        { label: versionLabel, enabled: false },
+        {
+          label: "Copy Version Info",
+          click: () => clipboard.writeText(`Voice Garden\n${versionDetails().text}`),
+        },
+      ],
+    },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }

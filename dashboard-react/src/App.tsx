@@ -28,6 +28,7 @@ import { AnalyzeTab } from "./components/AnalyzeTab";
 import { MimicTab } from "./mimic/MimicTab";
 import { ConvoTab } from "./convo/ConvoTab";
 import * as api from "./api";
+import { APP_VERSION, BUILD_COMMIT, buildDateLabel, versionLine } from "./buildInfo";
 import {
   AnnotationsProvider,
   Note,
@@ -690,6 +691,10 @@ export function App() {
       <footer>
         made with 🩷 &middot; numbers are a compass, not a judge &middot; your ears
         matter most
+        <div className="build-version" title={versionLine()}>
+          Voice Garden v{APP_VERSION} &middot; build {BUILD_COMMIT}
+          {buildDateLabel() && <> &middot; {buildDateLabel()}</>}
+        </div>
       </footer>
 
       {modal && (

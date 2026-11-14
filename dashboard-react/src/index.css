@@ -509,6 +509,14 @@ footer {
   font-size: 12px;
   margin-top: 50px;
 }
+.build-version {
+  margin-top: 6px;
+  font-size: 11px;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+
 a.legend-link {
   color: #b06a96;
 }
