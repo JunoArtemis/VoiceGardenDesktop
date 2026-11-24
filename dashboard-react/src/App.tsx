@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { byChrono, type Recording, type ReferenceVoice, type TargetVoice } from "./types";
 import {
   PITCH_ZONES,
@@ -238,6 +238,39 @@ export function App() {
       setDataVersion((v) => v + 1);
     });
   };
+  // sync: when changes from another computer land here, quietly refresh the lists
+  const syncRev = useRef<number | null>(null);
+  useEffect(() => {
+    if (!apiOk) return;
+    let stop = false;
+    const tick = () =>
+      api
+        .getSyncStatus()
+        .then((s) => {
+          if (stop) return;
+          if (syncRev.current !== null && s.data_rev !== syncRev.current) {
+            loadRecordings();
+            loadTargets();
+            api
+              .getSettings()
+              .then((st) => {
+                setActiveTargetIds(st.active_targets);
+                setFloorHz(st.register_floor);
+              })
+              .catch(() => {});
+            setDataVersion((v) => v + 1);
+          }
+          syncRev.current = s.data_rev;
+        })
+        .catch(() => {});
+    tick();
+    const t = setInterval(tick, 8000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [apiOk, loadRecordings, loadTargets]);
+
   // after an import / restore / undelete: reload everything
   const reloadAll = () => {
     setSelectedId(null);
@@ -674,7 +707,7 @@ export function App() {
           <h2 className="section-title">
             <span aria-hidden>🗂️</span> Your data{" "}
             <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-soft)" }}>
-              · export, import, backups
+              · sync, export, import, backups
             </span>
           </h2>
           <DataPanel onChanged={reloadAll} version={dataVersion} />

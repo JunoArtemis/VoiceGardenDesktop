@@ -21,6 +21,8 @@ Endpoints (all JSON unless noted):
     GET    /api/backups           POST /api/backups (back up now)
     GET    /api/backups/{name}    (zip download)   POST /api/backups/{name}/restore
     GET    /api/trash             POST /api/trash/{name}/restore
+    GET    /api/sync/status       GET /api/sync/syncthing   POST /api/sync/{inspect,create,join,
+                                  pause,now,leave,held}     PUT /api/sync/device
 Static (same URLs the dashboard always fetched):
     /recordings.json  /analysis/*  /audio/*  /originals/*  /targets.json  /targets/*  + the app
 """
@@ -55,6 +57,7 @@ from starlette.background import BackgroundTask
 import analyze as az
 import claude_coach as cc
 import stt as speech
+import sync as vsync
 from datastore import DataStore
 
 az.utf8_stdio()  # before anything prints (Windows pipes default to cp1252)
@@ -94,6 +97,34 @@ APP_VERSION = os.environ.get("VOICE_GARDEN_APP_VERSION", "dev")
 _lock = threading.Lock()  # one writer at a time for the JSON stores
 
 app = FastAPI(title="Voice Garden")
+
+
+# ------------------------------------------------- sync between computers ---
+# Off until the person sets it up. Their computers share one pool folder
+# (via Syncthing); see sync.py for the format.
+def _sync_settings_changed(keys: set[str]) -> None:
+    if "register_floor" in keys:  # another computer moved the floor: follow it here
+        _refresh_registers()
+
+
+SYNC = vsync.SyncEngine(
+    STORE, _lock,
+    read_settings=lambda: _settings(),
+    write_settings=lambda s: _write_json(SETTINGS_JSON, s),
+    on_settings=_sync_settings_changed,
+    app_version=lambda: APP_VERSION,
+)
+
+
+@app.middleware("http")
+async def _nudge_sync(request, call_next):
+    """After anything that changes data, let sync send it soon (debounced)."""
+    response = await call_next(request)
+    path = request.url.path
+    if (request.method in ("POST", "PUT", "PATCH", "DELETE") and path.startswith("/api/")
+            and not path.startswith("/api/sync") and response.status_code < 400):
+        SYNC.nudge(3)
+    return response
 
 
 # ------------------------------------------------- background re-analysis ---
@@ -534,6 +565,7 @@ def lab_to_target(item_id: int):
         targets = STORE.items("target")
         tid = max((t["id"] for t in targets), default=0) + 1
         entry = STORE._copy_entry(DATA, src, tid, "targets/")
+        entry.pop("uid", None)  # a new item in its own right (gets its own sync id)
         entry["name"] = src.get("name") or f"Target {tid}"
         targets.append(entry)
         STORE.save_items("target", targets)
@@ -987,6 +1019,78 @@ def restore_trash(name: str):
         raise HTTPException(404, "Not in the trash") from exc
 
 
+# --------------------------------------------------------------- API: sync ---
+def _sync_do(fn, *args):
+    try:
+        return fn(*args)
+    except vsync.SyncError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/sync/status")
+def sync_status():
+    return SYNC.status()
+
+
+@app.get("/api/sync/syncthing")
+def sync_syncthing():
+    return vsync.syncthing_folders()
+
+
+@app.post("/api/sync/inspect")
+def sync_inspect(body: dict):
+    return _sync_do(SYNC.inspect, str(body.get("folder", "")))
+
+
+def _backup_before_sync(label: str) -> str | None:
+    with _lock:
+        return STORE.backup(label) if STORE.has_user_data() else None
+
+
+@app.post("/api/sync/create")
+def sync_create(body: dict):
+    backup = _backup_before_sync("auto-before-sync")
+    out = _sync_do(SYNC.create, str(body.get("folder", "")), str(body.get("name", "")),
+                   str(body.get("device_name", "")))
+    return {**out, "backup": backup}
+
+
+@app.post("/api/sync/join")
+def sync_join(body: dict):
+    backup = _backup_before_sync("auto-before-sync")  # joining merges the pool into this garden
+    out = _sync_do(SYNC.join, str(body.get("folder", "")), str(body.get("device_name", "")))
+    return {**out, "backup": backup}
+
+
+@app.post("/api/sync/pause")
+def sync_pause(body: dict):
+    return SYNC.set_paused(bool(body.get("paused", True)))
+
+
+@app.post("/api/sync/now")
+def sync_now():
+    SYNC.nudge(0)
+    return SYNC.status()
+
+
+@app.post("/api/sync/leave")
+def sync_leave():
+    return SYNC.leave()
+
+
+@app.post("/api/sync/held")
+def sync_held(body: dict):
+    action = body.get("action")
+    if action not in ("apply", "restore"):
+        raise HTTPException(400, "action must be apply or restore")
+    return SYNC.resolve_held(action)
+
+
+@app.put("/api/sync/device")
+def sync_device(body: dict):
+    return SYNC.rename_device(str(body.get("name", "")))
+
+
 # ------------------------------------------------------------- static data ---
 @app.get("/recordings.json")
 def recordings_json():
@@ -1043,6 +1147,7 @@ def main() -> None:
     _migrate_settings()
     mount_static(static)
     threading.Thread(target=_background_upkeep, name="upkeep", daemon=True).start()
+    SYNC.start()
     print(f"🌸 Voice Garden on http://{args.host}:{args.port}  (data: {DATA})", flush=True)
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 

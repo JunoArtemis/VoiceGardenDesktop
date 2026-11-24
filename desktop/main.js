@@ -9,6 +9,7 @@ const {
   Menu,
   clipboard,
   dialog,
+  ipcMain,
   session,
   shell,
   systemPreferences,
@@ -224,6 +225,18 @@ function showAbout() {
     });
 }
 
+// "Choose a folder…" for the sync setup (only the dashboard's own page may ask)
+ipcMain.handle("vg:pick-folder", async (event, opts) => {
+  if (!baseUrl || !event.senderFrame || !event.senderFrame.url.startsWith(baseUrl)) return null;
+  const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+  const res = await dialog.showOpenDialog(win, {
+    title: typeof opts?.title === "string" ? opts.title.slice(0, 120) : "Choose a folder",
+    defaultPath: typeof opts?.defaultPath === "string" && opts.defaultPath ? opts.defaultPath : app.getPath("home"),
+    properties: ["openDirectory", "createDirectory"],
+  });
+  return res.canceled || !res.filePaths.length ? null : res.filePaths[0];
+});
+
 function buildMenu() {
   const isMac = process.platform === "darwin";
   const { info } = versionDetails();
@@ -291,6 +304,7 @@ async function createWindow() {
     backgroundColor: "#fff0f7",
     show: false,
     webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,

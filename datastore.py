@@ -143,7 +143,11 @@ class DataStore:
 
     @staticmethod
     def prefix(kind: str) -> str:
-        return {"take": "", "target": "targets/"}.get(kind) or COLLECTIONS[kind][1]
+        if kind == "take":  # takes live at the top level ("" — so no `or` fallback here)
+            return ""
+        if kind == "target":
+            return "targets/"
+        return COLLECTIONS[kind][1]
 
     def has_user_data(self) -> bool:
         return bool(self.load_recordings() or self.targets() or any(self.items(k) for k in COLLECTIONS))

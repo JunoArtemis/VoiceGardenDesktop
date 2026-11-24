@@ -3887,3 +3887,36 @@ td.chg.worse {
     font-size: 13px;
   }
 }
+
+/* 🔄 sync between computers */
+.sy { margin-bottom: 14px; }
+.sy-state { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-soft); }
+.sy-state i { width: 9px; height: 9px; border-radius: 50%; background: #c9c0d1; display: inline-block; }
+.sy-ok i { background: #6fcf9f; }
+.sy-busy i { background: #ffc46b; animation: sy-pulse 1.2s ease-in-out infinite; }
+.sy-err i { background: #ef7d95; }
+.sy-off i { background: #c9c0d1; }
+@keyframes sy-pulse { 50% { opacity: 0.35; } }
+.sy-line { margin: 0 0 4px !important; }
+.sy-warn { background: #fff7e3; border-radius: 12px; padding: 9px 12px; font-size: 13px; margin: 8px 0; }
+.sy-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 4px; }
+.sy-acts button:not(.ntm-go):not(.ntm-cancel):not(.coach-link),
+.sy-rename button { border: 0; border-radius: 10px; padding: 5px 10px; background: var(--lav-bg); color: var(--ink); cursor: pointer; font: inherit; font-size: 12.5px; }
+.sy-devs td:first-child { white-space: nowrap; }
+.sy-left { opacity: 0.55; }
+.sy-how { margin: 6px 0 10px; padding-left: 20px; font-size: 13px; }
+.sy-how li { margin-bottom: 4px; }
+.sy-setup { border-top: 1px dashed var(--lav-soft); margin-top: 10px; padding-top: 10px; }
+.sy-setup > p { margin: 8px 0 6px !important; }
+.sy-folders { display: grid; gap: 6px; margin-bottom: 8px; }
+.sy-folders label { background: var(--lav-bg); border-radius: 12px; padding: 7px 10px; cursor: pointer; overflow-wrap: anywhere; }
+.sy-folders code, .sy-info code { font-size: 11.5px; }
+.sy-dim { opacity: 0.5; cursor: default !important; }
+.sy-pick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sy-path { flex: 1 1 260px; min-width: 0; border: 1.5px solid var(--lav-soft); border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 13px; color: var(--ink); background: #fff; }
+.sy-info { margin-top: 8px; }
+.sy-info p { margin: 4px 0 !important; }
+.sy-poolcard { background: #f1fbf6; border-radius: 12px; padding: 8px 12px; margin: 6px 0; }
+.sy-names { display: flex; flex-wrap: wrap; gap: 12px; }
+.sy-names label, .sy-rename { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.sy-names input, .sy-rename input { border: 1.5px solid var(--lav-soft); border-radius: 10px; padding: 5px 9px; font: inherit; font-size: 13px; color: var(--ink); background: #fff; min-width: 0; }

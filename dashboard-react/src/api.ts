@@ -326,3 +326,81 @@ export const convoReply = (body: {
   turns: PartnerTurn[];
   final?: boolean;
 }) => sendJson("POST", `${base()}/convo/reply`, body).then((r) => json<{ text: string; model: string; via: string }>(r));
+
+// ---------------------------------------------------- sync between computers
+export interface SyncDevice {
+  id: string;
+  name: string;
+  platform?: string;
+  app_version?: string;
+  last_seen?: string;
+  left?: string;
+  me: boolean;
+}
+export interface SyncStatus {
+  set_up: boolean;
+  enabled: boolean;
+  running: boolean;
+  progress: { phase?: "sending" | "receiving"; done?: number; total?: number };
+  pool: { id: string; name: string; root: string; joined: string | null } | null;
+  device: { id: string; name: string };
+  suggested_name: string;
+  devices: SyncDevice[];
+  last_sync: string | null;
+  last_error: string | null;
+  warnings: string[];
+  waiting: number;
+  held: { count: number; kinds: Record<string, number> };
+  session: { sent: number; received: number };
+  data_rev: number;
+  backup?: string | null;
+}
+export interface SyncthingFolder {
+  id: string;
+  label: string;
+  path: string;
+  type: string;
+  shared_with: number;
+  paused: boolean;
+}
+export interface SyncthingInfo {
+  found: boolean;
+  config_dir: string | null;
+  folders: SyncthingFolder[];
+}
+export interface SyncFolderInfo {
+  folder: string;
+  writable: boolean;
+  syncthing_folder: string | null;
+  has_pool: boolean;
+  error?: string;
+  pool: {
+    id: string;
+    name: string;
+    created?: string;
+    created_by?: string;
+    root: string;
+    format: number;
+    too_new: boolean;
+    devices: SyncDevice[];
+    this_pool: boolean;
+  } | null;
+}
+export const getSyncStatus = () =>
+  fetch(`${base()}/sync/status`, { cache: "no-store" }).then((r) => json<SyncStatus>(r));
+export const getSyncthing = () =>
+  fetch(`${base()}/sync/syncthing`, { cache: "no-store" }).then((r) => json<SyncthingInfo>(r));
+export const inspectSyncFolder = (folder: string) =>
+  sendJson("POST", `${base()}/sync/inspect`, { folder }).then((r) => json<SyncFolderInfo>(r));
+export const createSyncPool = (folder: string, name: string, device_name: string) =>
+  sendJson("POST", `${base()}/sync/create`, { folder, name, device_name }).then((r) => json<SyncStatus>(r));
+export const joinSyncPool = (folder: string, device_name: string) =>
+  sendJson("POST", `${base()}/sync/join`, { folder, device_name }).then((r) => json<SyncStatus>(r));
+export const pauseSync = (paused: boolean) =>
+  sendJson("POST", `${base()}/sync/pause`, { paused }).then((r) => json<SyncStatus>(r));
+export const syncNow = () => sendJson("POST", `${base()}/sync/now`).then((r) => json<SyncStatus>(r));
+export const leaveSync = () => sendJson("POST", `${base()}/sync/leave`).then((r) => json<SyncStatus>(r));
+export const resolveSyncHeld = (action: "apply" | "restore") =>
+  sendJson("POST", `${base()}/sync/held`, { action }).then((r) => json<SyncStatus>(r));
+export const renameSyncDevice = (name: string) =>
+  sendJson("PUT", `${base()}/sync/device`, { name }).then((r) => json<SyncStatus>(r));

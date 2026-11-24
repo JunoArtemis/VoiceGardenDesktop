@@ -476,6 +476,25 @@ The app no longer *needs* an agent. Pieces:
   - **SSL:** `_ssl_context()` in `stt.py`/`claude_coach.py` trusts certifi plus the system
     and `SSL_CERT_FILE`/`REQUESTS_CA_BUNDLE` (company proxies).
   - **Packaging:** the PyInstaller spec uses `collect_all("sherpa_onnx")`.
+- **Sync between computers (`sync.py`, `src/components/SyncPanel.tsx`, v0.9.0):** off
+  until set up. One person's computers share a *pool folder* (meant for Syncthing;
+  `voice-garden-pool.json` holds a random `pool_id`). Each computer appends its changes
+  to its own `log/<device>.jsonl` (put = whole item, del, set = one synced setting) and
+  copies files into content-addressed `blobs/ab/<sha1><ext>`; nobody writes another
+  computer's files, so Syncthing never conflicts and only new lines/files travel.
+  - Items get a global `uid` (added lazily by `_ensure_uids`); local integer ids and file
+    names stay per computer. `attempt.clip_id` / `take.passage_id` travel as
+    `clip_uid` / `passage_uid`; `active_targets` / `default_passage` as uids.
+  - Newest change per item wins (hybrid clock `(ts, device)`). Steady state exports before
+    importing (a newer local edit wins); joining imports first (take the pool's versions).
+  - Remote removals go to the local trash. A mass disappearance (≥5 of one kind and >50%)
+    is *held* until the person picks "remove everywhere" or "bring them back".
+  - Joining adopts the pool's uid for an identical but never-synced local recording/text
+    (no doubles); synced items are never merged. Items that vanish and come back without a
+    uid (restoring a pre-sync backup) are re-recognized by fingerprint (`fp` in state).
+  - Per-computer state lives in `<data>/sync/` (not exported). Claude/STT settings stay
+    local. The server nudges a round 3 s after any data-changing API call; otherwise every
+    20 s. `scripts/test_sync.py` simulates several computers sharing one folder.
 - **Desktop:** `desktop/main.js` (Electron) spawns the server (a PyInstaller binary from
   `voice-garden-server.spec` when packaged; `uv run server.py` in dev) on port 47615 when
   free, and only grants the microphone permission. `build-mac-app.command` builds,

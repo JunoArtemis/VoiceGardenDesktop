@@ -124,6 +124,23 @@ def main() -> int:
             assert "lab.json" in names and "mimic_attempts.json" in names, names
             assert any(n.startswith("mimic/attempts/") for n in names), names
             print("export ok:", len(names), "files")
+
+            # sync: start a pool in a plain folder and check the first round lands there
+            pool = Path(tmp) / "pool"
+            pool.mkdir()
+            req = urllib.request.Request(f"{base}/api/sync/create", data=json.dumps(
+                {"folder": str(pool), "name": "ci pool"}).encode(), headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                assert json.load(r)["set_up"] is True
+            for _ in range(60):
+                with urllib.request.urlopen(f"{base}/api/sync/status", timeout=10) as r:
+                    sync = json.load(r)
+                if sync["last_sync"] and not sync["running"]:
+                    break
+                time.sleep(0.5)
+            assert not sync["last_error"] and sync["session"]["sent"] >= 5, sync
+            assert any((pool / "blobs").rglob("*.json")), "no files reached the pool"
+            print("sync ok:", sync["session"]["sent"], "changes sent")
         finally:
             proc.terminate()
             try:

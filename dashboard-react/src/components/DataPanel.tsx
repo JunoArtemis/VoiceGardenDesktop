@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../api";
+import { SyncPanel } from "./SyncPanel";
 
 // 🗂️ Your data: export everything to a .zip, import an export (merge or
 // replace), automatic + manual backups with one-click restore, and recently
@@ -13,7 +14,9 @@ const fmtWhen = (iso: string) => {
 const describe = (name: string) =>
   name.startsWith("auto-before-update")
     ? "before an app update"
-    : name.startsWith("auto-before-import")
+    : name.startsWith("auto-before-sync")
+      ? "before turning on sync"
+      : name.startsWith("auto-before-import")
       ? "before an import / restore"
       : name.startsWith("manual")
         ? "made by you"
@@ -113,6 +116,8 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
           </p>
         )}
       </div>
+
+      <SyncPanel onChanged={onChanged} />
 
       <div className="dp-grid">
         <div className="dp-card">
