@@ -495,6 +495,35 @@ The app no longer *needs* an agent. Pieces:
   - Per-computer state lives in `<data>/sync/` (not exported). Claude/STT settings stay
     local. The server nudges a round 3 s after any data-changing API call; otherwise every
     20 s. `scripts/test_sync.py` simulates several computers sharing one folder.
+- **Live tab (`src/live/`, v0.10.0):** real-time numbers while you talk. `LiveEngine`
+  (engine.ts) taps the mic with an AudioWorklet, low-passes and resamples to 16 kHz, and
+  every ~90 ms posts the newest 0.6 s (int16 PCM) to `POST /api/live/analyze`, which runs
+  `az.live_frame()`: the SAME measures as a stored take on a sliding window (cleaned pitch
+  via `clean_pitch`, Burg formants with the vowel gates, corrected H1*–A3* through the
+  shared `_h1a3_frame`). `ref_db` (the loudest recent level) keeps the loudness gate
+  working in quiet windows. Checked against full-clip analysis on the reference voices:
+  pitch within a few %, F2 usually within ~100 Hz, weight within ~1.5 dB; ~10 ms a call.
+  - **Meters:** pitch trace, F1/F2 vowel chart (reference women/men, targets, your takes),
+    weight scale, volume.
+  - **Intonation:** drills (`drills.ts`) are melodies in semitones around the person's
+    center pitch; scored on shape (level offset removed, closeness 100·2^-(rmse/2.5)²);
+    the hummed example is a filtered triangle wave. Attempts are saved (with audio) to
+    the `drill` collection (`drills.json`, `drills/`), which syncs and exports like the rest.
+  - **Habits:** melody spread (creak dips excluded), phrase endings (relative, see
+    below), onset rise time (experimental), /s/ brightness from an FFT of fricative-like
+    blocks at the native rate (experimental, needs ≥32 kHz).
+- **Phrase endings are relative (register v3):** each ending is compared with the middle
+  of its own phrase (`ending_drop_st`, `ending_kind` rise/level/soft/drop/creak,
+  `endings_ok_pct` = share without a big drop > 4.5 st). Creak is reported but NOT held
+  against anyone: in the reference voices it ended ~1 in 4 of the women's phrases and none
+  of the men's, and the men's endings are low mainly because their whole voice is low. The
+  floor-based numbers stay as secondary; the coach separates "endings drop hard" from "the
+  overall level is low".
+- **UI conventions (v0.10.0):** icons are Lucide (`lucide-react`), no emoji in the UI.
+  Titles are short, ideally one word. Explanations live behind a “?” (`components/Help.tsx`;
+  `SectionTitle` for section headers, `help` prop on `StatCard`, shared texts in
+  `components/helpText.ts`), not in blurbs under every box. Copy is warm and direct, like a
+  supportive trans girl friend: short sentences, no hype, no em-dash asides.
 - **Desktop:** `desktop/main.js` (Electron) spawns the server (a PyInstaller binary from
   `voice-garden-server.spec` when packaged; `uv run server.py` in dev) on port 47615 when
   free, and only grants the microphone permission. `build-mac-app.command` builds,

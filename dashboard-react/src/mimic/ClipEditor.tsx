@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import RegionsPlugin, { type Region } from "wavesurfer.js/dist/plugins/regions.esm.js";
 import type { MimicClip } from "../types";
@@ -163,13 +164,13 @@ export function ClipEditor({
     <div className="ntm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="ntm ntm-wide" role="dialog" aria-modal="true" aria-label={editing ? "Edit clip" : "Add a clip"}>
         <button className="ntm-x" onClick={onClose} disabled={busy} aria-label="Close">
-          ✕
+          <X size={18} aria-hidden />
         </button>
-        <h3>{editing ? "✏️ Edit clip" : "🎭 Add a clip to imitate"}</h3>
+        <h3>{editing ? "Edit clip" : "Add a clip"}</h3>
         <p className="ntm-sub">
           {editing
-            ? "Rename the clip or fix its transcript. Listen while you type."
-            : "Pick a voice you'd like to mimic — a creator, a friend, a line from a show. Then drag the pink window over the part to practise (up to 30 seconds; 3–10 s works best)."}
+            ? "Rename it or fix the transcript. You can listen while you type."
+            : "A creator, a friend, a line from a show. Drag the pink window over the part you want to practice (3–10 s is best, 30 max)."}
         </p>
 
         {!editing && (
@@ -220,7 +221,7 @@ export function ClipEditor({
             {!ready && !waveErr && <p className="ntm-hint">loading the waveform…</p>}
             {waveErr && (
               <p className="ntm-hint">
-                This format can't be previewed here — the first {MAX_CLIP_S} seconds will be used.
+                This format can't be previewed here, so the first {MAX_CLIP_S} seconds will be used.
               </p>
             )}
             {ready && sel && (
@@ -264,7 +265,7 @@ export function ClipEditor({
         </div>
         <label className="ce-transcript">
           <span>
-            Transcript <span className="ntm-opt">(optional — shown as your script while you record)</span>
+            Transcript <span className="ntm-opt">(optional, shown as your script)</span>
           </span>
           <textarea
             rows={3}
@@ -282,7 +283,7 @@ export function ClipEditor({
             Cancel
           </button>
           <button className="ntm-go" onClick={save} disabled={busy || (!editing && !file)}>
-            {busy ? (editing ? "Saving…" : "Measuring the clip…") : editing ? "Save" : "Add clip 🎭"}
+            {busy ? (editing ? "Saving…" : "Measuring the clip…") : editing ? "Save" : "Add clip"}
           </button>
         </div>
       </div>

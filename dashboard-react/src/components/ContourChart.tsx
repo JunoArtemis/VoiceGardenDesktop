@@ -1,6 +1,14 @@
 import type { RecordingDetail } from "../types";
 import { MASC, FEM } from "../zones";
 
+export const ENDING_WORD: Record<string, string> = {
+  rise: "rose",
+  level: "level",
+  soft: "soft fall",
+  drop: "big drop",
+  creak: "creak",
+};
+
 interface Props {
   detail: RecordingDetail;
   femThreshold?: number; // Hz that reads feminine (for the soft pink band)
@@ -131,13 +139,14 @@ export function ContourChart({ detail, femThreshold = 165 }: Props) {
           cx={x(p.end)}
           cy={pad.t + ih + 14}
           r={4.5}
-          fill={p.ended_in_register ? FEM : MASC}
+          fill={(p.ended_ok ?? p.ended_in_register) ? FEM : MASC}
           stroke="#fff"
           strokeWidth={1.5}
         >
           <title>
-            phrase {k + 1}: ended {p.offset_hz} Hz —{" "}
-            {p.ended_in_register ? "landed in register 💕" : "fell out of register"}
+            phrase {k + 1}: ended at {p.offset_hz} Hz
+            {p.ending_drop_st != null && ` (${p.ending_drop_st > 0 ? "+" : ""}${p.ending_drop_st} st)`}
+            {p.ending_kind ? ` · ${ENDING_WORD[p.ending_kind]}` : p.ended_in_register ? " · above the floor" : " · below the floor"}
           </title>
         </circle>
       ))}
@@ -145,7 +154,7 @@ export function ContourChart({ detail, femThreshold = 165 }: Props) {
         time →
       </text>
       <text x={W - pad.r} y={H - 6} fontSize="10" fill="#9d8ba8" textAnchor="end">
-        ● dots = how each phrase landed
+        ● how each phrase ended
       </text>
     </svg>
   );

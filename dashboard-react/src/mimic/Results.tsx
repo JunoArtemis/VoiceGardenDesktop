@@ -1,3 +1,4 @@
+import { RotateCcw, SkipForward, Star, Trophy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { MimicAttempt, MimicClip, RecordingDetail } from "../types";
 import { audioUrl } from "../mic";
@@ -12,19 +13,17 @@ export function Stars({ n, size = 18 }: { n: number; size?: number }) {
   return (
     <span className="mg-stars" style={{ fontSize: size }} aria-label={`${n} of 3 stars`}>
       {[0, 1, 2].map((i) => (
-        <span key={i} className={i < n ? "on" : ""}>
-          ★
-        </span>
+        <Star key={i} size={size} className={i < n ? "on" : ""} aria-hidden />
       ))}
     </span>
   );
 }
 
 const CHEER = [
-  "Keep playing — listen again and pick one thing to match 🌷",
-  "Getting there 🌱",
-  "Really close 💕",
-  "Spot on! 🌟",
+  "Keep going. Listen again and match one thing at a time.",
+  "Getting there.",
+  "Really close!",
+  "Spot on!",
 ];
 
 function fmtPart(p: ScorePart, v: number | null): string {
@@ -265,22 +264,27 @@ export function Results({
         <div>
           <Stars n={score.stars} size={26} />
           <p className="mg-cheer">
-            {score.overall == null ? "Not enough voice in the attempt to score — try again a little louder." : CHEER[score.stars]}
-            {best && score.overall != null && <span className="mg-best"> 🏆 your best on this clip</span>}
+            {score.overall == null ? "Not enough voice to score that one. Try again a little louder." : CHEER[score.stars]}
+            {best && score.overall != null && (
+              <span className="mg-best">
+                {" "}
+                <Trophy size={13} aria-hidden className="inline-icon" /> your best on this clip
+              </span>
+            )}
           </p>
           {focus && focus.hint && (focus.score ?? 100) < 80 && (
             <p className="mg-focus">
-              Biggest gain next time: <b>{focus.label.toLowerCase()}</b> — {focus.hint}.
+              Biggest win next time: <b>{focus.label.toLowerCase()}</b>. {focus.hint}.
             </p>
           )}
         </div>
         <div className="mg-res-actions">
           <button className="ntm-go" onClick={onRetry}>
-            🔁 Try again
+            <RotateCcw size={16} aria-hidden /> Try again
           </button>
           {onNext && (
             <button className="ntm-cancel" onClick={onNext}>
-              ⏭ Next clip
+              <SkipForward size={16} aria-hidden /> Next clip
             </button>
           )}
         </div>
@@ -303,7 +307,7 @@ export function Results({
         <div className="mg-part muted" title="Loudness depends mostly on mic distance and gain">
           <div className="mg-part-name">
             <b>Loudness</b>
-            <span>shown for interest — mostly mic distance and gain</span>
+            <span>just for interest, mostly mic distance</span>
           </div>
           <div className="mg-part-vals">
             <span className="s">sample {score.loudness.sample ?? "—"} dB</span>
@@ -315,8 +319,8 @@ export function Results({
         </div>
       </div>
       <p className="cap" style={{ marginTop: 10 }}>
-        Every part counts equally. Each scores 100 for a perfect match and 50 at roughly one “noticeable step” away.
-        Parts that can't be measured on a clip (too little voicing) are left out rather than counted as zero.
+        Every part counts the same: 100 is a perfect match, 50 is about one noticeable step off. Parts that can't be
+        measured on a clip are left out, not counted as zero.
       </p>
     </div>
   );

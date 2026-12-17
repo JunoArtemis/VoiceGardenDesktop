@@ -1,10 +1,11 @@
+import { Bot, MessageCircle, Phone } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { byChrono, type ConvoAnswer, type Recording } from "../types";
 import { fmt } from "../zones";
 import * as api from "../api";
 import { WaveformPlayer } from "../components/WaveformPlayer";
 
-// 📊 How did the voice hold up in conversation, compared with reading?
+// How did the voice hold up in conversation, compared with reading?
 // Every number here comes from the same analysis as the Garden. The baseline is
 // the average of your last three reading takes, so the "gap" is what thinking
 // on your feet costs your voice right now.
@@ -34,7 +35,7 @@ export const GAP_METRICS: MetricDef[] = [
   { key: "inreg", label: "Time above floor", unit: "%", get: (r) => r.register?.in_register_pct, better: "up", noise: 3, decimals: 0,
     explain: "share of voiced time above your register floor" },
   { key: "f2", label: "Resonance (F2)", unit: "Hz", get: (r) => r.formants.f2_hz, better: "up", noise: 40, decimals: 0,
-    explain: "brightness — spontaneous speech has different vowels, so read loosely" },
+    explain: "brightness; free speech uses different vowels, so read it loosely" },
   { key: "weight", label: "Weight", unit: "dB", get: (r) => r.weight?.h1a3c_db, better: "down", noise: 0.8, decimals: 1,
     explain: "lower = lighter" },
   { key: "melody", label: "In-register melody", unit: "st", get: (r) => r.register?.in_register_semitones_sd, better: "up", noise: 0.3,
@@ -134,8 +135,8 @@ export function signed(v: number, decimals: number): string {
 }
 
 const VERDICT_TEXT: Record<NonNullable<GapRow["verdict"]>, string> = {
-  held: "held 🌸",
-  better: "even better ✨",
+  held: "held",
+  better: "even better",
   slipped: "room to grow",
   same: "different",
 };
@@ -178,16 +179,16 @@ export function SessionResults({
           </h3>
           <p className="cap">
             {sorted.length} answer{sorted.length === 1 ? "" : "s"} · {Math.round(total)} s of talking ·{" "}
-            {sorted[0].mode === "practice" ? "practice mode (with the live pitch light)" : "test mode (no feedback)"}
+            {sorted[0].mode === "practice" ? "practice (with the pitch light)" : "test (no feedback)"}
           </p>
           {worst && (
             <p className="cv-worst">
               Biggest difference from reading: <b>{worst.def.label.toLowerCase()}</b> ({signed(worst.gap!, worst.def.decimals)}{" "}
-              {worst.def.unit}) — {worst.def.explain}.
+              {worst.def.unit}): {worst.def.explain}.
             </p>
           )}
           {!base.length && (
-            <p className="cap">Record a reading take in the Garden to see how conversation compares with reading.</p>
+            <p className="cap">Record a reading take in the Garden to compare talking with reading.</p>
           )}
         </div>
       </div>
@@ -224,10 +225,10 @@ export function SessionResults({
           <b>Within an answer:</b> your pitch started around <b>{Math.round(drift.start)} Hz</b> and finished around{" "}
           <b>{Math.round(drift.end)} Hz</b>
           {Math.abs(drift.end - drift.start) < 5
-            ? " — steady from start to finish 🌸"
+            ? ". Steady the whole way."
             : drift.end < drift.start
-              ? " — it tends to sink as you keep talking, so try a quick reset (a breath and a light 'mm-hm') midway."
-              : " — it tends to rise as you warm up."}{" "}
+              ? ". It sinks as you keep talking, so try a quick reset midway (a breath and a light “mm-hm”)."
+              : ". It rises as you warm up."}{" "}
           <span className="cap">
             (first vs last 12 s, {drift.n} longer answer{drift.n === 1 ? "" : "s"})
           </span>
@@ -238,7 +239,9 @@ export function SessionResults({
         {sorted.map((a) => (
           <div key={a.id} className="cv-ans">
             <div className="cv-ans-q">
-              <span className="cv-by">{a.prompt_by === "claude" ? "🤖" : a.prompt_by === "script" ? "☎️" : "🌷"}</span>
+              <span className="cv-by">
+                {a.prompt_by === "claude" ? <Bot size={16} aria-label="Claude" /> : a.prompt_by === "script" ? <Phone size={16} aria-label="script" /> : <MessageCircle size={16} aria-label="card" />}
+              </span>
               <b>{a.prompt}</b>
             </div>
             {a.transcript && <p className="cv-ans-t">“{a.transcript}”</p>}

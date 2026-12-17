@@ -391,6 +391,62 @@ def _harmonic_db(spec_freqs: np.ndarray, spec_db: np.ndarray, target_hz: float,
     return peak
 
 
+def _h1a3_frame(sound: parselmouth.Sound, formant, t: float, f0: float, dur: float,
+                fs: float) -> tuple[float, float] | None:
+    """Corrected and raw H1–A3 (dB) at one voiced frame, or None if it can't be
+    measured there. Shared by the stored analysis and the Live tab."""
+    # Narrowband windowed spectrum around this frame (>=3 pitch periods for
+    # frequency resolution to separate harmonics).
+    win = max(0.025, 3.0 / f0)
+    t0 = t - win / 2
+    t1 = t + win / 2
+    if t0 < 0 or t1 > dur:
+        return None
+    try:
+        seg = sound.extract_part(t0, t1, parselmouth.WindowShape.HAMMING, 1.0, False)
+        spec = seg.to_spectrum()  # parselmouth obj; read bins as numpy below
+    except Exception:
+        return None
+    vals = spec.values  # shape (2, n_bins): row 0 real, row 1 imag — one shot
+    power = vals[0] ** 2 + vals[1] ** 2
+    freqs = np.asarray(spec.xs())
+    with np.errstate(divide="ignore"):
+        spec_db = 10.0 * np.log10(np.where(power > 0, power, np.nan))
+
+    # Formants + bandwidths at this frame.
+    fb: dict[int, tuple[float, float]] = {}
+    ok = True
+    for n in (1, 2, 3):
+        fn = call(formant, "Get value at time", n, t, "Hertz", "Linear")
+        bn = call(formant, "Get bandwidth at time", n, t, "Hertz", "Linear")
+        if math.isnan(fn) or math.isnan(bn) or fn <= 0 or bn <= 0:
+            ok = False
+            break
+        fb[n] = (fn, bn)
+    if not ok:
+        return None
+
+    h1 = _harmonic_db(freqs, spec_db, f0, f0)
+    # A3 = harmonic nearest F3.
+    f3 = fb[3][0]
+    k3 = max(1, round(f3 / f0))
+    a3 = _harmonic_db(freqs, spec_db, k3 * f0, f0)
+    if h1 is None or a3 is None:
+        return None
+
+    # Iseli–Alwan correction: subtract each formant's boost at the harmonic
+    # frequency to recover the source amplitude. H1 is near F0 → correct it
+    # against all three poles; A3 sits at F3 → correct against all three too.
+    h1_corr = h1
+    a3_corr = a3
+    for n in (1, 2, 3):
+        fn, bn = fb[n]
+        h1_corr -= _iseli_correction(f0, fn, bn, fs)
+        a3_corr -= _iseli_correction(k3 * f0, fn, bn, fs)
+
+    return h1_corr - a3_corr, h1 - a3
+
+
 def spectral_weight(sound: parselmouth.Sound, cp: CleanPitch | None = None) -> dict:
     """Vocal *weight* via **corrected H1*–A3*** — the Iseli–Alwan (2007) source
     spectral-tilt measure (as used in VoiceSauce).
@@ -434,57 +490,10 @@ def spectral_weight(sound: parselmouth.Sound, cp: CleanPitch | None = None) -> d
     h1a3_vals: list[float] = []
 
     for t, f0 in voiced:
-        # Narrowband windowed spectrum around this frame (>=3 pitch periods for
-        # frequency resolution to separate harmonics).
-        win = max(0.025, 3.0 / f0)
-        t0 = t - win / 2
-        t1 = t + win / 2
-        if t0 < 0 or t1 > dur:
+        r = _h1a3_frame(sound, formant, t, f0, dur, fs)
+        if r is None:
             continue
-        try:
-            seg = sound.extract_part(t0, t1, parselmouth.WindowShape.HAMMING, 1.0, False)
-            spec = seg.to_spectrum()  # parselmouth obj; read bins as numpy below
-        except Exception:
-            continue
-        vals = spec.values  # shape (2, n_bins): row 0 real, row 1 imag — one shot
-        power = vals[0] ** 2 + vals[1] ** 2
-        freqs = np.asarray(spec.xs())
-        with np.errstate(divide="ignore"):
-            spec_db = 10.0 * np.log10(np.where(power > 0, power, np.nan))
-
-        # Formants + bandwidths at this frame.
-        fb: dict[int, tuple[float, float]] = {}
-        ok = True
-        for n in (1, 2, 3):
-            fn = call(formant, "Get value at time", n, t, "Hertz", "Linear")
-            bn = call(formant, "Get bandwidth at time", n, t, "Hertz", "Linear")
-            if math.isnan(fn) or math.isnan(bn) or fn <= 0 or bn <= 0:
-                ok = False
-                break
-            fb[n] = (fn, bn)
-        if not ok:
-            continue
-
-        h1 = _harmonic_db(freqs, spec_db, f0, f0)
-        # A3 = harmonic nearest F3.
-        f3 = fb[3][0]
-        k3 = max(1, round(f3 / f0))
-        a3 = _harmonic_db(freqs, spec_db, k3 * f0, f0)
-        if h1 is None or a3 is None:
-            continue
-
-        # Iseli–Alwan correction: subtract each formant's boost at the harmonic
-        # frequency to recover the source amplitude. H1 is near F0 → correct it
-        # against all three poles; A3 sits at F3 → correct against all three too.
-        h1_corr = h1
-        a3_corr = a3
-        for n in (1, 2, 3):
-            fn, bn = fb[n]
-            h1_corr -= _iseli_correction(f0, fn, bn, fs)
-            a3_corr -= _iseli_correction(k3 * f0, fn, bn, fs)
-
-        h1a3c = h1_corr - a3_corr
-        h1a3 = h1 - a3
+        h1a3c, h1a3 = r
         if not (math.isnan(h1a3c) or math.isinf(h1a3c)):
             h1a3c_vals.append(h1a3c)
         if not (math.isnan(h1a3) or math.isinf(h1a3)):
@@ -708,6 +717,90 @@ def analyze(sound: parselmouth.Sound, cp: CleanPitch | None = None) -> dict:
     }
 
 
+# --------------------------------------------------------------- live (Live tab) ---
+LIVE_RECENT_S = 0.25  # resonance / weight are read from the newest quarter second
+
+
+def live_frame(samples: np.ndarray, sr: int, ceiling: float = FORMANT_CEILING,
+               step_s: float = 0.12, ref_db: float | None = None) -> dict:
+    """Numbers for the newest moment of a short rolling window (~0.6 s) of mic audio.
+
+    Same building blocks as a stored take, run on a sliding window: Praat pitch,
+    Burg formants gated to loud voiced frames with a plausible vowel F1, and the
+    corrected H1*–A3* weight. `frames` covers the newest `step_s` (for the pitch
+    trace); the other values describe the newest LIVE_RECENT_S. Pitch goes through
+    the same cleaning as a take; `ref_db` (the loudest the person has been lately)
+    lets the loudness gate work even when the window itself is quiet.
+    """
+    out: dict = {"dur": 0.0, "frames": [], "f0": None, "f1": None, "f2": None, "f3": None,
+                 "h1a3c": None, "db": None, "voiced": False}
+    x = np.asarray(samples, dtype=np.float64)
+    if len(x) < int(0.12 * sr):
+        return out
+    snd = parselmouth.Sound(x, sampling_frequency=float(sr))
+    dur = snd.get_total_duration()
+    out["dur"] = round(dur, 3)
+    cp = clean_pitch(snd)
+    times = np.asarray(cp.times)
+    f0 = np.asarray(cp.f0, dtype=float).copy()
+    intensity = snd.to_intensity(minimum_pitch=75.0, time_step=PITCH_TIME_STEP)
+    its = np.asarray(intensity.xs())
+    ivs = np.asarray(intensity.values[0])
+    if len(ivs) == 0:
+        return out
+    peak = float(np.nanmax(ivs))
+    if ref_db is not None and math.isfinite(ref_db):
+        gate = max(peak, float(ref_db)) - LOUDNESS_GATE_DB
+        f0[np.interp(times, its, ivs) < gate] = 0.0
+        peak = max(peak, float(ref_db))
+
+    def db_at(t: float) -> float:
+        j = int(np.clip(np.searchsorted(its, t), 0, len(ivs) - 1))
+        return float(ivs[j])
+
+    for t, f in zip(times, f0):
+        if t >= dur - step_s - 1e-9:
+            out["frames"].append({"dt": round(float(t - dur), 3),
+                                  "f0": round(float(f), 1) if f > 0 else None,
+                                  "db": round(db_at(float(t)), 1)})
+    out["db"] = round(db_at(dur - 0.03), 1)
+    recent = [(float(t), float(f)) for t, f in zip(times, f0) if f > 0 and t >= dur - LIVE_RECENT_S]
+    if not recent:
+        return out
+    out["voiced"] = True
+    out["f0"] = round(float(np.median([f for _, f in recent])), 1)
+
+    formant = call(snd, "To Formant (burg)", 0.0, 5, ceiling, 0.025, 50)
+    # the same vowel-core gates as a take: loud, plausible vowel F1, steady F2
+    fv: dict[int, list[float]] = {1: [], 2: [], 3: []}
+    prev_f2 = None
+    for t, _f in recent:
+        if db_at(t) < peak - 10.0:
+            continue
+        vals = [formant.get_value_at_time(n, t) for n in (1, 2, 3)]
+        if any(math.isnan(v) or v <= 0 for v in vals) or not 250.0 <= vals[0] <= 1000.0:
+            continue
+        steady = prev_f2 is None or abs(vals[1] - prev_f2) <= 150.0
+        prev_f2 = vals[1]
+        if not steady:
+            continue
+        for n, v in zip((1, 2, 3), vals):
+            fv[n].append(v)
+    for n in (1, 2, 3):
+        if fv[n]:
+            out[f"f{n}"] = round(float(np.median(fv[n])), 1)
+
+    picks = recent[:: max(1, len(recent) // 4)][:4]
+    ws = []
+    for t, f in picks:
+        r = _h1a3_frame(snd, formant, t, f, dur, float(sr))
+        if r and not (math.isnan(r[0]) or math.isinf(r[0])):
+            ws.append(r[0])
+    if ws:
+        out["h1a3c"] = round(float(np.mean(ws)), 2)
+    return out
+
+
 def segment_phrases(sound: parselmouth.Sound) -> list[tuple[float, float]]:
     """Split the recording into phrases using silence detection.
 
@@ -730,14 +823,34 @@ def segment_phrases(sound: parselmouth.Sound) -> list[tuple[float, float]]:
 # Register & phrasing. The floor is a user setting (Settings → register floor);
 # these numbers are recomputed from the stored pitch frames whenever it changes,
 # so no audio is needed. REGISTER_VERSION marks the headline format.
-REGISTER_VERSION = 2
+REGISTER_VERSION = 3
 # A phrase ending whose pitch suddenly collapses below this fraction of the
 # phrase's own median is a brief creaky trail-off (vocal fry), common in women's
 # speech too — counted separately, not as falling out of register.
 CREAK_RATIO = 0.62
 CREAK_WINDOW_S = 0.25  # only within this much of the phrase's last voiced frame
 ENDING_WINDOW_S = 0.15  # "ending pitch" = median of the last 150 ms
-MIN_ARC_FRAMES = 8  # phrases shorter than this (voiced frames) don't shape the arc
+MIN_ARC_FRAMES = 8
+# How a phrase ends, judged against its OWN middle (semitones), not a fixed floor.
+# A small fall is normal for statements. Only a big drop counts against "held up":
+# in the reference voices, creaky trail-offs ended ~1 in 4 of the WOMEN's phrases
+# (none of the men's), so creak is reported but not held against anyone.
+ENDING_RISE_ST = 1.5
+ENDING_LEVEL_ST = -1.5
+ENDING_SOFT_ST = -4.5
+
+
+def ending_kind(drop_st: float | None, creaky: bool) -> str | None:
+    """rise / level / soft (a normal statement fall) / drop / creak."""
+    if creaky:
+        return "creak"
+    if drop_st is None:
+        return None
+    if drop_st >= ENDING_RISE_ST:
+        return "rise"
+    if drop_st > ENDING_LEVEL_ST:
+        return "level"
+    return "soft" if drop_st >= ENDING_SOFT_ST else "drop"  # phrases shorter than this (voiced frames) don't shape the arc
 
 
 def register_from_frames(
@@ -753,6 +866,7 @@ def register_from_frames(
     endings: list[float] = []
     drops: list[float] = []
     n_creaky = 0
+    kinds = {"rise": 0, "level": 0, "soft": 0, "drop": 0, "creak": 0}
     for t0, t1 in spans:
         pv = [(t, h) for (t, h) in voiced if t0 <= t <= t1]
         if not pv:
@@ -769,6 +883,9 @@ def register_from_frames(
         offset_hz = statistics.fmean(offset_win)
         ending_hz = statistics.median([h for (t, h) in eff if eff[-1][0] - t <= ENDING_WINDOW_S])
         hzs = [h for (_, h) in eff]
+        middle = [h for (t, h) in eff if 1 / 3 <= (t - t0) / dur <= 2 / 3] or hzs
+        drop_st = hz_to_st(ending_hz) - hz_to_st(statistics.median(middle))
+        kind = ending_kind(drop_st, bool(crash))
         phrases.append({
             "start": round(t0, 3),
             "end": round(t1, 3),
@@ -779,6 +896,9 @@ def register_from_frames(
             "started_in_register": onset_hz >= floor,
             "ended_in_register": offset_hz >= floor,
             "creaky_end": bool(crash),
+            "ending_drop_st": round(drop_st, 1),
+            "ending_kind": kind,
+            "ended_ok": kind != "drop",
             "sub_register_pct": round(100 * sum(h < floor for h in hzs) / len(hzs), 1),
         })
         n_creaky += bool(crash)
@@ -792,6 +912,7 @@ def register_from_frames(
         if len(eff) >= MIN_ARC_FRAMES:
             endings.append(ending_hz)
             drops.append(hz_to_st(ending_hz) - hz_to_st(statistics.median(hzs)))
+            kinds[kind or "level"] += 1
 
     def pct(b: list[int]) -> float | None:
         return round(100 * b[0] / b[1], 1) if b[1] else None
@@ -820,6 +941,10 @@ def register_from_frames(
         "ending_hz": med(endings),
         "ending_drop_st": round(statistics.fmean(drops), 1) if drops else None,
         "creaky_endings": n_creaky,
+        # endings judged against each phrase's own middle (the main landing measure)
+        "ending_kinds": kinds,
+        "endings_ok_pct": round(100 * (sum(kinds.values()) - kinds["drop"]) / sum(kinds.values()))
+        if sum(kinds.values()) else None,
     }
     return phrases, headline
 

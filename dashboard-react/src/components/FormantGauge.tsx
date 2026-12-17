@@ -1,4 +1,4 @@
-import { FiMaximize2 } from "react-icons/fi";
+import { Maximize2 } from "lucide-react";
 import { type Zone, zoneOf, fmt } from "../zones";
 import { ZoneBar } from "./ZoneBar";
 import type { MetricKey } from "../metrics";
@@ -48,7 +48,7 @@ export function FormantGauge({
           : undefined
       }
       aria-label={clickable ? `Open ${name} resonance reference scale` : undefined}
-      title={clickable ? "tap to see how you compare to real voices 🔍" : undefined}
+      title={clickable ? "compare with other voices" : undefined}
     >
       <div className="fgauge-head">
         <span className="fname">
@@ -63,7 +63,7 @@ export function FormantGauge({
           )}
           {clickable && (
             <span className="fgauge-expand" aria-hidden="true">
-              <FiMaximize2 />
+              <Maximize2 />
             </span>
           )}
         </span>

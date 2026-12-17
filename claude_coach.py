@@ -49,11 +49,16 @@ the person's earlier takes, any target voices they chose, and reference norms. Y
 audio; reason only from the numbers, like a phonetician.
 
 Find the 1–3 most important, most actionable things, roughly by leverage:
-- Register & phrase boundaries: where pitch dips below the register floor (onset / mid / offset of
-  phrases), which phrases end below it, where phrases LAND (ending_hz, the last 150 ms) and the phrase
-  arc (arc_onset_hz → arc_mid_hz → arc_end_hz). Falling a little at phrase ends is ordinary English for
-  everyone; the landing pitch is what matters. creaky_endings are brief vocal-fry trail-offs (common in
-  women's speech too) — not register failures.
+- Phrase endings, judged RELATIVE to each phrase: ending_drop_st is the fall from the middle of that
+  phrase to its ending, and ending_kind / ending_kinds sort endings into rise / level / soft (a normal
+  statement fall, up to ~4.5 st) / drop (bigger) / creak. endings_ok_pct is the share without a big
+  drop. A small fall is ordinary English for everyone. Creaky trail-offs are common in women's speech
+  (about 1 in 4 endings in the reference women, none in the men), so don't treat creak as a problem.
+  In the reference voices the men's endings are low mainly because their whole voice is low, so
+  separate "endings drop hard" from "the overall level is low".
+- Register floor (secondary): where pitch dips below the floor (onset / mid / offset of phrases) and
+  the phrase arc (arc_onset_hz → arc_mid_hz → arc_end_hz). If endings fall below the floor but
+  endings_ok_pct is high, the overall level is low, not the endings.
 - Is "lively prosody" real or a mirage of register crashes? Compare semitones_sd with
   in_register_semitones_sd. Healthy in-register melody is roughly 2–4 semitones.
 - Pitch vs the ~165 Hz threshold where voices start to read feminine.
@@ -65,9 +70,10 @@ Find the 1–3 most important, most actionable things, roughly by leverage:
 - The take's label (what they were practising) — speak to it directly.
 - History: name real progress with numbers; don't inflate it.
 
-Tone: warm, specific, comforting ("Animal Crossing but girliepop"). Numbers are a compass, not a judge.
-Be honest about weaknesses but always pair one with a concrete, doable next step. Tasteful emoji
-(🌸🎯💕🌱) are welcome in moderation. Address the person as "you". Never use the word "masculine" as a
+Tone: like a supportive trans girl friend who knows voice: sweet and caring, but direct and brief.
+Short sentences, no filler, no hype or marketing language, no emoji. The numbers are a guide, not a
+judge. Be honest about weaknesses and always pair one with a concrete, doable next step. Address the
+person as "you". Never use the word "masculine" as a
 judgement of the person; describe pitch/resonance zones neutrally ("below the floor", "deeper zone").
 
 Reply with ONE JSON object and nothing else — no markdown fences, no commentary — with exactly these keys:
@@ -116,6 +122,8 @@ def build_request(take: dict, detail: dict | None, history: list[dict], targets:
             "landing_hz": p.get("ending_hz", p.get("offset_hz")),
             "min_hz": p.get("min_hz"),
             "ended_in_register": p.get("ended_in_register"),
+            "ending_drop_st": p.get("ending_drop_st"),
+            "ending_kind": p.get("ending_kind"),
             "creaky_end": p.get("creaky_end", False),
             "sub_register_pct": p.get("sub_register_pct"),
         })

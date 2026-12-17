@@ -1,9 +1,11 @@
+import { X } from "lucide-react";
 import { useState } from "react";
 import type { Recording, TargetVoice } from "../types";
 import { targetGaps, show, round, type TargetGap } from "../coach/coachMetrics";
+import { Target } from "lucide-react";
 import { WaveformPlayer } from "./WaveformPlayer";
 
-// 🎯 Target voices: voices the user wants to move toward. Each is measured with
+// Target voices: voices the user wants to move toward. Each is measured with
 // the same analyzer; the "active" ones are averaged into one target profile and
 // the active take is compared against it, metric by metric, with direction.
 export function TargetSection({
@@ -32,16 +34,15 @@ export function TargetSection({
     return (
       <div className="tg-empty">
         <p>
-          <b>Have a voice you'd love to sound more like?</b> Add a clip of it and Voice Garden will
-          measure it the same way as your takes, then show which way to move — brighter, lighter,
-          higher or lower — and whether each take got you closer.
+          <b>Got a voice you'd love to sound more like?</b> Add a clip of it. It's measured like your takes, and
+          you'll see which way to move (brighter, lighter, higher, lower) and whether each take got closer.
         </p>
         {canEdit ? (
           <button className="ntm-go" onClick={onAdd}>
-            🎯 Add a target voice
+            <Target size={17} aria-hidden /> Add a target
           </button>
         ) : (
-          <p className="tg-note">Open the Voice Garden app to add target voices.</p>
+          <p className="tg-note">Open the Voice Garden app to add targets.</p>
         )}
       </div>
     );
@@ -81,8 +82,8 @@ export function TargetSection({
             <GapRow key={g.metric.key} g={g} />
           ))}
           <p className="tg-note">
-            Read differences of a few Hz / tenths of a dB as noise. Recording both voices in similar
-            conditions (and ideally the same passage) makes this much more accurate.
+            A few Hz or tenths of a dB is noise. Recording both voices the same way (ideally the same passage) makes
+            this a lot more accurate.
           </p>
         </div>
       )}
@@ -122,7 +123,7 @@ function TargetCard({
             </span>
           ) : (
             <button className="tg-x" onClick={() => setConfirm(true)} aria-label={`Remove ${t.name}`}>
-              ✕
+              <X size={18} aria-hidden />
             </button>
           ))}
       </div>
@@ -157,13 +158,13 @@ function GapRow({ g }: { g: TargetGap }) {
       </div>
       <div className="tg-verdict">
         {g.matched ? (
-          <span className="tg-ok">on target 🎯</span>
+          <span className="tg-ok">on target</span>
         ) : g.beyond ? (
-          <span className="tg-ok">already past your target 🌸</span>
+          <span className="tg-ok">already past it</span>
         ) : (
           <>
             <b>{g.towardWord}</b> by {show(m, Math.abs(g.gap))}
-            {g.closer === true && <span className="tg-closer"> · closer than last take 🌸</span>}
+            {g.closer === true && <span className="tg-closer"> · closer than last take</span>}
             {g.closer === false && <span className="tg-further"> · a bit further than last take</span>}
           </>
         )}

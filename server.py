@@ -21,6 +21,9 @@ Endpoints (all JSON unless noted):
     GET    /api/backups           POST /api/backups (back up now)
     GET    /api/backups/{name}    (zip download)   POST /api/backups/{name}/restore
     GET    /api/trash             POST /api/trash/{name}/restore
+    POST   /api/live/analyze      (raw 16-bit PCM of the newest ~0.6 s → live numbers)
+    GET    /api/drills            POST (multipart: file, drill_id, name, phrase, score, result)
+    DELETE /api/drills/{id}       (→ trash)
     GET    /api/sync/status       GET /api/sync/syncthing   POST /api/sync/{inspect,create,join,
                                   pause,now,leave,held}     PUT /api/sync/device
 Static (same URLs the dashboard always fetched):
@@ -48,11 +51,13 @@ _known, _ = _pre.parse_known_args()
 if _known.data:
     os.environ["VOICE_GARDEN_DATA"] = str(Path(_known.data).expanduser().resolve())
 
+import numpy as np
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 import analyze as az
 import claude_coach as cc
@@ -122,7 +127,7 @@ async def _nudge_sync(request, call_next):
     response = await call_next(request)
     path = request.url.path
     if (request.method in ("POST", "PUT", "PATCH", "DELETE") and path.startswith("/api/")
-            and not path.startswith("/api/sync") and response.status_code < 400):
+            and not path.startswith(("/api/sync", "/api/live")) and response.status_code < 400):
         SYNC.nudge(3)
     return response
 
@@ -137,7 +142,7 @@ _METRIC_KEYS = ("duration_s", "pitch", "formants", "voice_quality", "intensity",
                 "register", "analysis_version")
 
 
-ALL_KINDS = ("take", "target", "lab", "clip", "attempt", "answer")
+ALL_KINDS = ("take", "target", "lab", "clip", "attempt", "answer", "drill")
 
 
 def _pending_work() -> list[tuple[str, int]]:
@@ -870,6 +875,79 @@ def convo_reply(body: dict):
         raise HTTPException(502, str(exc)) from exc
 
 
+# --------------------------------------------------------------- API: Live tab ---
+# Real-time numbers: the page streams the newest ~0.6 s of mic audio (16-bit PCM)
+# a few times a second; the same Praat measures as a stored take come back for
+# the newest moment. Nothing is stored.
+LIVE_MAX_S = 4.0
+
+
+def _live_ceiling() -> float:
+    """Formant ceiling most of the person's takes were measured with (so live
+    resonance matches the Garden's numbers)."""
+    counts: dict[float, int] = {}
+    for r in az.load_recordings()[-20:]:
+        c = (r.get("formants") or {}).get("ceiling_hz")
+        if c:
+            counts[float(c)] = counts.get(float(c), 0) + 1
+    return max(counts, key=lambda c: counts[c]) if counts else az.FORMANT_CEILING
+
+
+_LIVE_CEILING = {"value": None, "at": 0.0}
+
+
+@app.post("/api/live/analyze")
+async def live_analyze(request: Request, sr: int = 16000, step: float = 0.12, ref_db: float | None = None):
+    if not 8000 <= sr <= 48000:
+        raise HTTPException(400, "sr must be 8000–48000")
+    body = await request.body()
+    if len(body) > LIVE_MAX_S * sr * 2 or len(body) % 2:
+        raise HTTPException(400, "Send up to 4 s of mono 16-bit PCM.")
+    x = np.frombuffer(body, dtype="<i2").astype(np.float32) / 32768.0
+    now = time.time()
+    if _LIVE_CEILING["value"] is None or now - _LIVE_CEILING["at"] > 60:
+        _LIVE_CEILING.update(value=_live_ceiling(), at=now)
+    return await run_in_threadpool(az.live_frame, x, sr, _LIVE_CEILING["value"], min(max(step, 0.02), 1.0), ref_db)
+
+
+# ------------------------------------------------- API: intonation drills ---
+@app.get("/api/drills")
+def list_drills():
+    return STORE.items("drill")
+
+
+@app.post("/api/drills")
+def add_drill(
+    file: UploadFile = File(...),  # noqa: B008 - FastAPI idiom
+    drill_id: str = Form(...),
+    name: str = Form(""),
+    phrase: str = Form(""),
+    score: float | None = Form(None),
+    result: str = Form("{}"),
+):
+    try:
+        res = json.loads(result) if result else {}
+        if not isinstance(res, dict):
+            raise ValueError
+    except ValueError as exc:
+        raise HTTPException(400, "result must be a JSON object") from exc
+    if len(result) > 20000:
+        raise HTTPException(400, "result is too large")
+    src = _save_upload(file)
+    return _add_to("drill", src, {
+        "name": name.strip()[:80] or drill_id,
+        "drill_id": drill_id.strip()[:40],
+        "phrase": phrase.strip()[:200],
+        "score": None if score is None else round(float(score), 1),
+        "result": res,
+    })
+
+
+@app.delete("/api/drills/{item_id}")
+def delete_drill(item_id: int):
+    return _trash("drill", item_id)
+
+
 # ----------------------------------------------------------- API: passages ---
 @app.get("/api/passages")
 def list_passages():
@@ -1103,7 +1181,7 @@ def targets_json():
 
 
 def mount_static(static_dir: Path | None) -> None:
-    for sub in ("audio", "analysis", "originals", "targets", "lab", "mimic", "convo"):
+    for sub in ("audio", "analysis", "originals", "targets", "lab", "mimic", "convo", "drills"):
         (DATA / sub).mkdir(parents=True, exist_ok=True)
         app.mount(f"/{sub}", StaticFiles(directory=DATA / sub), name=sub)
     if static_dir and static_dir.is_dir():

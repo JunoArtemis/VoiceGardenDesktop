@@ -1,4 +1,22 @@
-// 💬 Conversation prompts. Answering out loud without a script is the point:
+import {
+  BookOpenText,
+  Briefcase,
+  Coffee,
+  Compass,
+  Handshake,
+  House,
+  type LucideIcon,
+  Package,
+  Phone,
+  Scale,
+  Scissors,
+  Sparkle,
+  Stethoscope,
+  Sun,
+  UtensilsCrossed,
+} from "lucide-react";
+
+// Conversation prompts. Answering out loud without a script is the point:
 // the voice has to hold while you're busy thinking. Decks run from easy small
 // talk to self-reflection and phone role-plays (no visual cues — the hardest).
 // All prompts are written for this app.
@@ -6,7 +24,7 @@
 export interface Deck {
   id: string;
   title: string;
-  emoji: string;
+  icon: LucideIcon;
   blurb: string;
   prompts: string[];
   /** generic follow-ups that fit any answer in this deck */
@@ -16,7 +34,7 @@ export interface Deck {
 export interface Scenario {
   id: string;
   title: string;
-  emoji: string;
+  icon: LucideIcon;
   /** who the app plays */
   partner: string;
   setup: string;
@@ -29,9 +47,9 @@ export interface Scenario {
 export const DECKS: Deck[] = [
   {
     id: "warmup",
-    title: "Warm-up small talk",
-    emoji: "☀️",
-    blurb: "Easy everyday questions to get the voice going.",
+    title: "Small talk",
+    icon: Sun,
+    blurb: "Easy everyday questions.",
     prompts: [
       "How has your day been so far?",
       "What did you have for breakfast, and was it any good?",
@@ -54,9 +72,9 @@ export const DECKS: Deck[] = [
   },
   {
     id: "opinions",
-    title: "Opinions & would-you-rather",
-    emoji: "⚖️",
-    blurb: "Pick a side and explain yourself.",
+    title: "Opinions",
+    icon: Scale,
+    blurb: "Pick a side, say why.",
     prompts: [
       "Would you rather live by the sea or in the mountains? Why?",
       "Cats or dogs — and make your case.",
@@ -79,9 +97,9 @@ export const DECKS: Deck[] = [
   },
   {
     id: "stories",
-    title: "Tell me a story",
-    emoji: "📖",
-    blurb: "Short stories from your own life — beginnings, middles and endings.",
+    title: "Stories",
+    icon: BookOpenText,
+    blurb: "Little stories from your life.",
     prompts: [
       "Tell me about a time something went hilariously wrong.",
       "What's the best trip you've ever taken? Walk me through it.",
@@ -104,9 +122,9 @@ export const DECKS: Deck[] = [
   },
   {
     id: "self",
-    title: "Getting to know yourself",
-    emoji: "🪞",
-    blurb: "Reflective questions about who you are, what you value and where you're headed.",
+    title: "Reflection",
+    icon: Sparkle,
+    blurb: "Who you are and what you want.",
     prompts: [
       "What does a really good day look like for you, start to finish?",
       "What's something you believe now that you didn't believe five years ago?",
@@ -137,9 +155,9 @@ export const DECKS: Deck[] = [
   },
   {
     id: "connect",
-    title: "Getting to know each other",
-    emoji: "🤝",
-    blurb: "The questions you'd ask a new friend over coffee.",
+    title: "New friend",
+    icon: Handshake,
+    blurb: "What you'd ask over coffee.",
     prompts: [
       "What's something you could talk about for hours?",
       "What's your favourite way to spend time with friends?",
@@ -162,9 +180,9 @@ export const DECKS: Deck[] = [
   },
   {
     id: "interview",
-    title: "Interview practice",
-    emoji: "💼",
-    blurb: "Classic job-interview questions, answered out loud.",
+    title: "Interview",
+    icon: Briefcase,
+    blurb: "Classic interview questions.",
     prompts: [
       "Tell me a little about yourself.",
       "What drew you to this kind of work?",
@@ -185,9 +203,9 @@ export const DECKS: Deck[] = [
   },
   {
     id: "explain",
-    title: "Describe & explain",
-    emoji: "🧭",
-    blurb: "Explain something step by step — lots of thinking while talking.",
+    title: "Explaining",
+    icon: Compass,
+    blurb: "Explain something step by step.",
     prompts: [
       "Describe the room you're in right now as if I'd never seen it.",
       "Explain how to make your favourite meal.",
@@ -211,8 +229,8 @@ export const DECKS: Deck[] = [
 export const SCENARIOS: Scenario[] = [
   {
     id: "haircut",
-    title: "Booking a haircut by phone",
-    emoji: "✂️",
+    title: "Haircut",
+    icon: Scissors,
     partner: "a friendly salon receptionist",
     setup: "The caller wants to book a haircut appointment this week.",
     goal: "Book a haircut for this week — say what you'd like, pick a time, and give your name.",
@@ -227,8 +245,8 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: "takeout",
-    title: "Ordering takeout",
-    emoji: "🥡",
+    title: "Takeout",
+    icon: UtensilsCrossed,
     partner: "a busy but cheerful restaurant employee taking a phone order",
     setup: "The caller is ordering food for pickup.",
     goal: "Order a meal for pickup — ask a question about the menu and confirm the time.",
@@ -243,8 +261,8 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: "doctor",
-    title: "Rescheduling a doctor's appointment",
-    emoji: "🩺",
+    title: "Doctor",
+    icon: Stethoscope,
     partner: "a polite front-desk coordinator at a medical clinic",
     setup: "The caller needs to move an existing appointment to another day.",
     goal: "Move your appointment — explain why, find a new time, and confirm your details.",
@@ -259,8 +277,8 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: "return",
-    title: "Returning something to customer service",
-    emoji: "📦",
+    title: "Returns",
+    icon: Package,
     partner: "a helpful customer-service agent for an online shop",
     setup: "The caller wants to return an item that arrived damaged or didn't fit.",
     goal: "Explain what went wrong with your order and ask for a refund or exchange.",
@@ -275,8 +293,8 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: "cafe",
-    title: "Ordering at a café",
-    emoji: "☕",
+    title: "Café",
+    icon: Coffee,
     partner: "a chatty barista",
     setup: "The customer is ordering at the counter of a small café.",
     goal: "Order a drink and a snack, and make a little small talk.",
@@ -291,8 +309,8 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: "recruiter",
-    title: "A recruiter's screening call",
-    emoji: "📞",
+    title: "Recruiter",
+    icon: Phone,
     partner: "a friendly recruiter doing a short phone screen",
     setup: "The candidate applied for a job and is taking an introductory call.",
     goal: "Introduce yourself, talk about your experience and ask one question.",
@@ -307,8 +325,8 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: "neighbor",
-    title: "Chatting with a new neighbour",
-    emoji: "🏡",
+    title: "Neighbor",
+    icon: House,
     partner: "a warm, slightly nosy new neighbour",
     setup: "Two neighbours meet for the first time outside their homes.",
     goal: "Introduce yourself and get to know them a little.",

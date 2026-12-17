@@ -1,8 +1,10 @@
+import { Archive, Download, Undo2, Upload } from "lucide-react";
+import { Help } from "./Help";
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../api";
 import { SyncPanel } from "./SyncPanel";
 
-// 🗂️ Your data: export everything to a .zip, import an export (merge or
+// Your data: export everything to a .zip, import an export (merge or
 // replace), automatic + manual backups with one-click restore, and recently
 // removed takes. Every import/restore backs up the current data first.
 
@@ -29,6 +31,7 @@ const TRASH_KIND: Record<string, string> = {
   clip: "mimic clip (with its attempts)",
   attempt: "mimic attempt",
   answer: "conversation answer",
+  drill: "intonation drill attempt",
 };
 
 export function DataPanel({ onChanged, version }: { onChanged: () => void; version: number }) {
@@ -58,6 +61,7 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
     if (r.added_clips) parts.push(`${r.added_clips} mimic clip${r.added_clips === 1 ? "" : "s"}`);
     if (r.added_attempts) parts.push(`${r.added_attempts} mimic attempt${r.added_attempts === 1 ? "" : "s"}`);
     if (r.added_answers) parts.push(`${r.added_answers} conversation answer${r.added_answers === 1 ? "" : "s"}`);
+    if (r.added_drills) parts.push(`${r.added_drills} intonation drill${r.added_drills === 1 ? "" : "s"}`);
     setMsg({
       ok: true,
       text: `${what}: ${r.mode === "replace" ? "loaded" : "added"} ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]}${
@@ -101,11 +105,13 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
 
   return (
     <div className="dp">
-      <div className="dp-card dp-where">
+      <div className="dp-card dp-where has-help">
+        <Help>
+          Everything lives in your own data folder, separate from the app, so updating never touches it. The app also
+          makes a backup the first time a new version starts.
+        </Help>
         <p>
-          <b>Your takes are safe across updates.</b> Everything lives in your own data folder,
-          separate from the app, so installing a new version never touches it — and the app makes
-          an automatic backup the first time a new version starts.
+          <b>Your takes are safe across updates.</b>
         </p>
         {health && (
           <p className="dp-path">
@@ -120,20 +126,25 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
       <SyncPanel onChanged={onChanged} />
 
       <div className="dp-grid">
-        <div className="dp-card">
-          <h4>⬇️ Export</h4>
-          <p>
-            One .zip with every take (original audio included), target voice, reading passage and
-            setting. Use it to move to another computer or keep a copy somewhere safe.
-          </p>
+        <div className="dp-card has-help">
+          <Help>
+            One .zip with every take (original audio included), target, passage and setting. Use it to move computers or
+            keep a copy somewhere safe.
+          </Help>
+          <h4>
+            <Download size={16} aria-hidden className="inline-icon" /> Export
+          </h4>
+          <p>Everything, in one .zip.</p>
           <a className="ntm-go dp-btn" href={api.exportUrl()} download>
             Export everything
           </a>
         </div>
 
         <div className="dp-card">
-          <h4>⬆️ Import</h4>
-          <p>Load a Voice Garden export (.zip) — from another computer or an earlier backup.</p>
+          <h4>
+            <Upload size={16} aria-hidden className="inline-icon" /> Import
+          </h4>
+          <p>A Voice Garden .zip from another computer or an old backup.</p>
           <label className="dp-file">
             <input type="file" accept=".zip,application/zip" onChange={(e) => setFile(e.target.files?.[0] ?? null)} hidden />
             {file ? <b>{file.name}</b> : <span>choose an export file…</span>}
@@ -141,16 +152,16 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
           <div className="dp-modes">
             <label>
               <input type="radio" checked={mode === "merge"} onChange={() => setMode("merge")} /> <b>Add to my garden</b>{" "}
-              <span>— keeps everything here, adds what's new, skips duplicates</span>
+              <span>keeps everything here, adds what's new, skips doubles</span>
             </label>
             <label>
               <input type="radio" checked={mode === "replace"} onChange={() => setMode("replace")} /> <b>Replace my garden</b>{" "}
-              <span>— this install becomes an exact copy of the export</span>
+              <span>this becomes an exact copy of the export</span>
             </label>
           </div>
           {confirm === "import" ? (
             <div className="dp-confirm">
-              Replace everything here with “{file?.name}”? (A backup is made first.)
+              Replace everything here with “{file?.name}”? (Backed up first.)
               <button onClick={doImport} disabled={busy}>
                 yes, replace
               </button>
@@ -172,7 +183,9 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
 
       <div className="dp-card">
         <div className="dp-head">
-          <h4>🗂️ Backups</h4>
+          <h4>
+            <Archive size={16} aria-hidden className="inline-icon" /> Backups
+          </h4>
           <button
             className="ntm-cancel dp-small"
             disabled={busy}
@@ -190,7 +203,7 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
           </button>
         </div>
         {backups.length === 0 ? (
-          <p className="cap">No backups yet — one is made automatically before every update and import.</p>
+          <p className="cap">No backups yet. One gets made before every update and import.</p>
         ) : (
           <table className="dp-table">
             <tbody>
@@ -227,15 +240,17 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
           </button>
         )}
         <p className="cap dp-note">
-          Restoring makes this install match that backup (your current data is backed up first). The
-          last 12 automatic backups are kept; ones you make yourself are never removed.
+          Restoring makes this match that backup (your current data gets backed up first). The last 12 automatic
+          backups are kept. Ones you make yourself are never removed.
         </p>
       </div>
 
       {trash.length > 0 && (
         <div className="dp-card">
-          <h4>🧺 Recently removed</h4>
-          <p className="cap">Removed takes and voices are kept here with their audio until you restore them.</p>
+          <h4>
+            <Undo2 size={16} aria-hidden className="inline-icon" /> Recently removed
+          </h4>
+          <p className="cap">Kept here with their audio until you restore them.</p>
           <ul className="dp-trash">
             {trash.map((t) => (
               <li key={t.name}>

@@ -1,4 +1,5 @@
 import { SOURCES, HEALTH_TIPS } from "../coach/drills";
+import { Droplet } from "lucide-react";
 
 // Where the coach's drills come from, plus gentle practice-health reminders.
 export function Resources() {
@@ -13,15 +14,16 @@ export function Resources() {
         ))}
       </div>
       <div className="res-health">
-        <h4>💧 Practicing kindly</h4>
+        <h4>
+          <Droplet size={16} aria-hidden className="inline-icon" /> Be kind to your voice
+        </h4>
         <ul>
           {HEALTH_TIPS.map((t, i) => (
             <li key={i}>{t}</li>
           ))}
           <li>
-            Voice Garden is a practice companion, not a clinician. If you have pain, lasting
-            hoarseness or want structured guidance, a speech-language pathologist or voice teacher
-            who works with trans clients is the gold standard.
+            Voice Garden is for practice, it's not a clinician. If something hurts, you stay hoarse, or you want real
+            guidance, a speech therapist or voice teacher who works with trans clients is the best there is.
           </li>
         </ul>
       </div>

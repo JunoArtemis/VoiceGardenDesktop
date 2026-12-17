@@ -9,10 +9,12 @@ import { NewTakeModal } from "./NewTakeModal";
 import { MetricModal } from "./MetricModal";
 import { METRICS, type MetricKey } from "../metrics";
 import { AnnotationsProvider } from "../annotations/AnnotationsProvider";
-import { ContourIcon, SparkleIcon } from "./icons";
+import { AudioWaveform, ChartSpline, Columns2, Headphones, History, Plus, Target, Waves } from "lucide-react";
+import { Help, SectionTitle } from "./Help";
+import { HELP } from "./helpText";
 import * as api from "../api";
 
-// 🔬 Analyze: measure any clip — a friend's voice, an experiment, something
+// Analyze: measure any clip — a friend's voice, an experiment, something
 // that isn't a practice take — with the same analysis as the Garden, but with
 // no trends, no coaching and no directional advice. Kept in its own history.
 
@@ -39,7 +41,7 @@ const ROWS: Row[] = [
   { label: "Shimmer", unit: "%", get: (r) => r.voice_quality.shimmer_pct, decimals: 2 },
   { label: "Loudness", unit: "dB", get: (r) => r.intensity.mean_db, decimals: 1 },
   { label: "In-register time", unit: "%", get: (r) => r.register?.in_register_pct },
-  { label: "Phrase endings in register", unit: "%", get: (r) => r.register?.phrases_landed_pct },
+  { label: "Endings held up", unit: "%", get: (r) => r.register?.endings_ok_pct ?? r.register?.phrases_landed_pct },
   { label: "In-register melody", unit: "st", get: (r) => r.register?.in_register_semitones_sd, decimals: 1 },
   { label: "Length", unit: "s", get: (r) => r.duration_s, decimals: 1 },
 ];
@@ -126,7 +128,7 @@ export function AnalyzeTab({
     api
       .labToTarget(sel.id)
       .then(() => {
-        setMsg(`🎯 “${sel.name}” was added to your target voices on the Garden tab.`);
+        setMsg(`“${sel.name}” is now one of your targets (Garden tab).`);
         onTargetsChanged();
       })
       .catch((e) => setMsg(String(e instanceof Error ? e.message : e)));
@@ -135,29 +137,30 @@ export function AnalyzeTab({
   if (!apiOk)
     return (
       <div className="empty">
-        Start the Voice Garden app (or run <code>uv run server.py</code>) to analyze clips here.
+        Open the Voice Garden app (or run <code>uv run server.py</code>) to analyze clips here.
       </div>
     );
 
   return (
     <>
-      <section className="tab-intro">
+      <section className="tab-intro has-help">
+        <Help>
+          The same measurements for any voice clip: a friend, a creator, an experiment. Clips here stay out of your
+          trends and coaching, and you can delete them whenever.
+        </Help>
         <div>
           <h2 className="section-title" style={{ margin: 0 }}>
-            <span aria-hidden>🔬</span> Analyze a clip
+            <AudioWaveform size={22} aria-hidden className="section-icon" /> Analyze
           </h2>
-          <p>
-            Raw measurements for any voice clip — a friend, a creator, an experiment. Clips here stay out of
-            your trends and coaching, and you can delete them whenever you like.
-          </p>
+          <p>Measure any clip.</p>
         </div>
         <button className="ntm-go" onClick={() => setAdding(true)}>
-          🔬 Analyze a clip
+          <Plus size={17} aria-hidden /> Add a clip
         </button>
       </section>
 
       {items && L.length === 0 && (
-        <div className="empty">nothing analyzed yet — record or upload a clip to see its numbers 🌷</div>
+        <div className="empty">nothing here yet. Record or upload a clip to see its numbers.</div>
       )}
 
       {sel && rec && (
@@ -183,7 +186,7 @@ export function AnalyzeTab({
               ) : (
                 <>
                   <h2 className="section-title" style={{ margin: 0 }}>
-                    <span aria-hidden>🎧</span> {sel.name}
+                    <Headphones size={22} aria-hidden className="section-icon" /> {sel.name}
                     <span className="lab-date">
                       {sel.date} · {fmt(sel.duration_s, "s")}
                     </span>
@@ -197,16 +200,16 @@ export function AnalyzeTab({
                         setEditing(true);
                       }}
                     >
-                      ✏️ rename
+                      rename
                     </button>
-                    <button className="chip-btn" onClick={toTarget} title="Copy this clip into your target voices">
-                      🎯 use as target voice
+                    <button className="chip-btn" onClick={toTarget} title="Copy this clip into your targets">
+                      <Target size={13} aria-hidden className="inline-icon" /> use as target
                     </button>
                   </div>
                 </>
               )}
             </div>
-            {sel.note && !editing && <p className="take-hint">📝 {sel.note}</p>}
+            {sel.note && !editing && <p className="take-hint">{sel.note}</p>}
             {msg && <p className="lab-msg">{msg}</p>}
             {sel.audio && (
               <div className="lab-player">
@@ -214,11 +217,12 @@ export function AnalyzeTab({
               </div>
             )}
             {sel.pitch.mean_hz == null && (
-              <p className="take-hint">🌧️ No speaking voice was found in this clip (silence, music or a single tone?).</p>
+              <p className="take-hint">No speaking voice found in this clip. Silence, music or one steady tone?</p>
             )}
             <div className="stat-grid" style={{ marginTop: 14 }}>
               <StatCard
-                title="Pitch (avg)"
+                title="Pitch"
+                help={HELP.pitch}
                 value={sel.pitch.mean_hz}
                 unit="Hz"
                 zones={PITCH_ZONES}
@@ -229,13 +233,18 @@ export function AnalyzeTab({
                 sub={<>median {fmt(sel.pitch.median_hz)} Hz</>}
               />
               <StatCard
-                title="Pitch range"
+                title="Range"
                 value={sel.pitch.range_hz}
                 unit="Hz"
                 sub={
                   <>
-                    typical range {fmt(sel.pitch.min_hz)}–{fmt(sel.pitch.max_hz)} Hz (middle 90%)
-                    {(sel.pitch.ignored_pct ?? 0) >= 0.5 && <> · {sel.pitch.ignored_pct}% of readings set aside as noise</>}
+                    {fmt(sel.pitch.min_hz)}–{fmt(sel.pitch.max_hz)} Hz
+                  </>
+                }
+                help={
+                  <>
+                    {HELP.range}
+                    {(sel.pitch.ignored_pct ?? 0) >= 0.5 && <> {sel.pitch.ignored_pct}% of readings were set aside as noise.</>}
                   </>
                 }
               />
@@ -248,10 +257,10 @@ export function AnalyzeTab({
                 hi={78}
                 metricKey="loudness"
                 onExpand={(k, r) => setModal({ key: k, rect: r })}
-                sub="depends heavily on mic and distance"
+                help={HELP.loudness}
               />
               <StatCard
-                title="Pitch variability"
+                title="Melody"
                 value={sel.pitch.sd_hz}
                 unit="Hz"
                 zones={SD_ZONES}
@@ -259,10 +268,11 @@ export function AnalyzeTab({
                 hi={60}
                 metricKey="sd"
                 onExpand={(k, r) => setModal({ key: k, rect: r })}
-                sub="how much the melody moves"
+                sub="pitch movement (SD)"
+                help={HELP.melody}
               />
               <StatCard
-                title="Clarity (HNR)"
+                title="Clarity"
                 value={sel.voice_quality.hnr_db}
                 unit="dB"
                 zones={HNR_ZONES}
@@ -270,10 +280,11 @@ export function AnalyzeTab({
                 hi={30}
                 metricKey="hnr"
                 onExpand={(k, r) => setModal({ key: k, rect: r })}
-                sub="higher = clearer, lower = breathier"
+                sub="harmonics-to-noise"
+                help={HELP.clarity}
               />
               <StatCard
-                title="Steadiness (jitter)"
+                title="Steadiness"
                 value={sel.voice_quality.jitter_pct}
                 unit="%"
                 zones={JITTER_ZONES}
@@ -281,7 +292,8 @@ export function AnalyzeTab({
                 hi={3}
                 metricKey="jitter"
                 onExpand={(k, r) => setModal({ key: k, rect: r })}
-                sub={<>shimmer {fmt(sel.voice_quality.shimmer_pct)}%</>}
+                sub={<>jitter · shimmer {fmt(sel.voice_quality.shimmer_pct)}%</>}
+                help={HELP.steadiness}
               />
               <StatCard
                 title="Weight"
@@ -292,29 +304,24 @@ export function AnalyzeTab({
                 hi={20}
                 metricKey="weight"
                 onExpand={(k, r) => setModal({ key: k, rect: r })}
-                sub="source spectral tilt (corrected H1*–A3*) · lower = lighter"
+                sub="lower = lighter"
+                help={HELP.weight}
               />
             </div>
           </section>
 
           <section>
-            <h2 className="section-title">
-              <SparkleIcon /> Resonance
-            </h2>
+            <SectionTitle icon={Waves} title="Resonance" />
             <ResonanceCard r={rec} neutral onExpand={(k, r) => setModal({ key: k, rect: r })} />
           </section>
 
           <section>
-            <h2 className="section-title">
-              <ContourIcon /> Register &amp; phrasing
-            </h2>
+            <SectionTitle icon={ChartSpline} title="Register" />
             <RegisterSection neutral references={references} />
           </section>
 
           <section>
-            <h2 className="section-title">
-              <span aria-hidden>⚖️</span> Side by side
-            </h2>
+            <SectionTitle icon={Columns2} title="Compare" help="Put this clip next to another clip or one of your takes." />
             <div className="stat lab-compare">
               <label className="lab-compare-pick">
                 compare <b>{sel.name}</b> with{" "}
@@ -380,12 +387,11 @@ export function AnalyzeTab({
 
       {L.length > 0 && (
         <section>
-          <h2 className="section-title">
-            <span aria-hidden>🗂️</span> Analysis history{" "}
-            <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-soft)" }}>
-              · separate from your takes · removed clips go to the trash under Your data
-            </span>
-          </h2>
+          <SectionTitle
+            icon={History}
+            title="History"
+            help="Kept apart from your takes. Removed clips go to Recently removed under Data."
+          />
           <div className="lab-list">
             {L.map((e) => (
               <div

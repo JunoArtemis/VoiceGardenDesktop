@@ -1,3 +1,4 @@
+import { Mic, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { MimicAttempt, MimicClip } from "../types";
 import { audioUrl, beep, extFor, micErrorText, openMic, pickMime, watchLevel } from "../mic";
@@ -226,7 +227,7 @@ export function GameStage({
         )}
         {phase === "uploading" && (
           <div className="mg-overlay">
-            <span className="mg-overlay-sub">🎧 listening closely to your attempt…</span>
+            <span className="mg-overlay-sub">listening to your attempt…</span>
           </div>
         )}
       </div>
@@ -268,12 +269,12 @@ export function GameStage({
               <option value={1}>1×</option>
             </select>
             <button className="ntm-go mg-go" onClick={start} disabled={!ready}>
-              🎙️ Start attempt <small>({dur.toFixed(1)} s)</small>
+              <Mic size={17} aria-hidden /> Start <small>({dur.toFixed(1)} s)</small>
             </button>
           </>
         ) : (
           <button className="ntm-cancel" onClick={cancel} disabled={phase === "uploading"}>
-            ✕ Cancel
+            <X size={16} aria-hidden /> Cancel
           </button>
         )}
       </div>
@@ -301,7 +302,7 @@ export function GameStage({
               saveOpt("vg.mimic.playAlong", e.target.checked);
             }}
           />{" "}
-          play the sample while I record <span className="ntm-opt">(headphones only — otherwise the mic hears it)</span>
+          play the sample while I record <span className="ntm-opt">(headphones only, or the mic hears it)</span>
         </label>
       </div>
       {err && <p className="ntm-err">{err}</p>}

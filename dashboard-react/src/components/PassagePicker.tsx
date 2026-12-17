@@ -1,3 +1,4 @@
+import { Pencil, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as api from "../api";
 import type { Passage } from "../types";
@@ -140,7 +141,7 @@ export function PassagePicker({
           >
             {list.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.id === defaultId ? "★ " : ""}
+                {p.id === defaultId ? "(default) " : ""}
                 {p.name}
               </option>
             ))}
@@ -156,10 +157,12 @@ export function PassagePicker({
         <div className="pp-tools" style={disabled ? { visibility: "hidden" } : undefined} aria-hidden={disabled || undefined}>
           {selected && selected.id !== defaultId && (
             <button onClick={() => run(api.editPassage(selected.id, { make_default: true }), selected.id)}>
-              ★ set as default
+              <Star size={13} aria-hidden className="inline-icon" /> set as default
             </button>
           )}
-          {selected && selected.id === defaultId && <span className="pp-default">★ your default</span>}
+          {selected && selected.id === defaultId && <span className="pp-default">
+              <Star size={13} aria-hidden className="inline-icon star-on" /> your default
+            </span>}
           <button onClick={() => setEditing({ id: null, name: "", text: "", makeDefault: false })}>
             ＋ new passage
           </button>
@@ -169,7 +172,7 @@ export function PassagePicker({
                 setEditing({ id: selected.id, name: selected.name, text: selected.text, makeDefault: selected.id === defaultId })
               }
             >
-              ✎ edit
+              <Pencil size={13} aria-hidden className="inline-icon" /> edit
             </button>
           )}
           {selected && list.length > 1 &&

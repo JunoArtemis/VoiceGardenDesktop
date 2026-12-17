@@ -48,7 +48,7 @@ APP_ID = "voice-garden"
 POOL_FILE = "voice-garden-pool.json"
 POOL_SUBDIR = "Voice Garden Sync"
 # dependency order: passages and clips before what refers to them
-KINDS = ("passage", "target", "take", "lab", "clip", "attempt", "answer")
+KINDS = ("passage", "target", "take", "lab", "clip", "attempt", "answer", "drill")
 KIND_ORDER = {k: i for i, k in enumerate((*KINDS, "settings"))}
 # (entry key, folder, file name) — same layout as DataStore._copy_entry
 FILE_KEYS = (

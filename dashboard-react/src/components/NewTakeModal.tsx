@@ -1,7 +1,9 @@
+import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { uploadLab, uploadTake, uploadTarget } from "../api";
 import type { LabEntry, Passage, Recording, TargetVoice } from "../types";
 import { PassagePicker } from "./PassagePicker";
+import { Mic, Upload } from "lucide-react";
 import { AUDIO_ACCEPT as ACCEPT, extFor, micErrorText, openMic, pickMime } from "../mic";
 
 // "Plant a new take" — record straight from the mic or upload a file, then the
@@ -156,25 +158,25 @@ export function NewTakeModal({
     <div className="ntm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && recState !== "recording" && onClose()}>
       <div className="ntm" role="dialog" aria-modal="true" aria-label={mode === "take" ? "New take" : mode === "lab" ? "Analyze a clip" : "Add a target voice"}>
         <button className="ntm-x" onClick={onClose} disabled={busy || recState === "recording"} aria-label="Close">
-          ✕
+          <X size={18} aria-hidden />
         </button>
-        <h3>{mode === "take" ? "🌱 Plant a new take" : mode === "lab" ? "🔬 Analyze a clip" : "🎯 Add a target voice"}</h3>
+        <h3>{mode === "take" ? "New take" : mode === "lab" ? "Analyze a clip" : "Add a target"}</h3>
         <p className="ntm-sub">
           {mode === "take"
-            ? "Record the same passage each time, on the same mic, for the fairest comparisons."
+            ? "Same passage, same mic, every time. That's what makes takes comparable."
             : mode === "lab"
-              ? "Any voice clip — a friend, a one-off experiment, something you just want measured. It goes into the Analyze history only: no trends, no coaching."
-              : "A clip of a voice you'd like to sound more like — a friend, a creator, a recording of yourself on a good day. Clean speech, little music or background noise, 10+ seconds."}
+              ? "Any voice clip. It only goes into Analyze: no trends, no coaching."
+              : "A voice you'd like to sound more like: a friend, a creator, you on a good day. Clean speech, 10+ seconds, not much background."}
         </p>
 
         {mode === "take" && <PassagePicker onChange={setPassage} disabled={busy || recState === "recording"} />}
 
         <div className="ntm-tabs" role="tablist">
           <button role="tab" aria-selected={tab === "record"} className={tab === "record" ? "on" : ""} onClick={() => setTab("record")} disabled={busy || recState === "recording"}>
-            🎙️ Record
+            <Mic size={15} aria-hidden className="inline-icon" /> Record
           </button>
           <button role="tab" aria-selected={tab === "upload"} className={tab === "upload" ? "on" : ""} onClick={() => setTab("upload")} disabled={busy || recState === "recording"}>
-            📁 Upload a file
+            <Upload size={15} aria-hidden className="inline-icon" /> Upload
           </button>
         </div>
 
@@ -198,9 +200,9 @@ export function NewTakeModal({
             {/* always present with a fixed height, so the dialog never resizes while you read */}
             <p className="ntm-hint ntm-mic-hint" aria-live="polite">
               {recState === "recording" && micHint === "quiet"
-                ? "Very quiet — check the right microphone is selected and move a little closer."
+                ? "Very quiet. Check the right mic is picked and get a bit closer."
                 : recState === "recording" && micHint === "clip"
-                  ? "That's clipping — back off the mic a little."
+                  ? "That's clipping. Back off the mic a little."
                   : "\u00a0"}
             </p>
           </div>
@@ -268,7 +270,7 @@ export function NewTakeModal({
             Cancel
           </button>
           <button className="ntm-go" onClick={submit} disabled={!audioToSend || busy || recState === "recording"}>
-            {busy ? "Listening closely…" : mode === "take" ? "Analyze my take 🌸" : mode === "lab" ? "Analyze 🔬" : "Analyze this voice 🎯"}
+            {busy ? "Listening…" : mode === "take" ? "Analyze my take" : mode === "lab" ? "Analyze" : "Analyze this voice"}
           </button>
         </div>
         {busy && <p className="ntm-hint">This usually takes a few seconds.</p>}

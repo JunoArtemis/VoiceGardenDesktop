@@ -7,7 +7,7 @@ export function Drill({ title, children }: { title: string; children: ReactNode 
   return (
     <div className="drill">
       <b>
-        <RichText>🎯 {title}</RichText>
+        <RichText>{title}</RichText>
       </b>
       <div style={{ marginTop: 4 }}>
         <RichText>{children}</RichText>

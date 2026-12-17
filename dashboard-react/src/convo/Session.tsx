@@ -1,3 +1,4 @@
+import { Bot, MessageCircle, Mic, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { beep, extFor, micErrorText, pickMime } from "../mic";
@@ -299,7 +300,7 @@ export function Session({
 
       // 4 · transcribe + analyze in the background
       if (spoken < MIN_SPOKEN_S) {
-        setWarn("That answer was too quiet to analyze — it was skipped.");
+        setWarn("That answer was too quiet to measure, so it got skipped.");
         turns.push({ who: "you", text: "" });
         setLog((l) => [...l, { who: "you", text: "(no answer)" }]);
         continue;
@@ -349,7 +350,7 @@ export function Session({
 
     // closing line
     check();
-    let closing = "That's the end of this session — lovely work. Let's see how your voice held up.";
+    let closing = "That's it for this one. Nice work. Let's see how your voice held up.";
     if (cfg.partner === "claude") {
       setPhase({ k: "waiting", why: "Claude is wrapping up…" });
       try {
@@ -384,13 +385,15 @@ export function Session({
   const total =
     config.source.kind === "scenario" && config.partner === "cards" ? config.source.scenario.lines.length - 1 : config.turns;
   const left = Math.max(0, config.answerS - elapsed);
-  const avatar = config.partner === "claude" ? "🤖" : config.source.kind === "scenario" ? config.source.scenario.emoji : "🌷";
+  const AvatarIcon =
+    config.partner === "claude" ? Bot : config.source.kind === "scenario" ? config.source.scenario.icon : MessageCircle;
+  const avatar = <AvatarIcon size={18} aria-hidden />;
   const showLine = (t: string) => config.showText || peek || phase.k === "closing" ? t : null;
 
   return (
     <div className="cv-session">
       <div className="cv-top">
-        <span className={`cv-mode ${config.mode}`}>{config.mode === "practice" ? "🎚️ practice" : "📝 test"}</span>
+        <span className={`cv-mode ${config.mode}`}>{config.mode === "practice" ? "practice" : "test"}</span>
         <span className="cv-progress">
           {phase.k === "saving" || phase.k === "closing" ? "wrapping up" : `answer ${Math.min(turn + 1, total)} of ${total}`}
         </span>
@@ -424,7 +427,7 @@ export function Session({
                   <p>{shown}</p>
                 ) : (
                   <p className="cv-hidden">
-                    🔊 listen… <button className="chip-btn" onClick={() => setPeek(true)}>show text</button>
+                    <Volume2 size={15} aria-hidden className="inline-icon" /> listen… <button className="chip-btn" onClick={() => setPeek(true)}>show text</button>
                   </p>
                 );
               })()}
@@ -471,12 +474,12 @@ export function Session({
             </div>
             {config.mode === "practice" && <PitchLight hz={frame.hz} floor={config.floor} pct={inPct} />}
             {config.endOnQuiet && <p className="cl-fine">ends by itself when you stop talking for {QUIET_S} seconds</p>}
-            {interjection && <p className="cv-interject">💬 “{interjection}”</p>}
+            {interjection && <p className="cv-interject">“{interjection}”</p>}
           </div>
         )}
         {phase.k === "saving" && (
           <p className="cv-status">
-            🎧 measuring your answers… {phase.done} / {phase.total}
+            measuring your answers… {phase.done} / {phase.total}
           </p>
         )}
         {phase.k === "error" && (
@@ -494,8 +497,8 @@ export function Session({
         <div className="cv-log">
           {log.map((l, i) => (
             <div key={i} className={`cv-line ${l.who}${l.pending ? " pending" : ""}`}>
-              <span>{l.who === "partner" ? avatar : "🎙️"}</span>
-              <p>{l.who === "partner" && !config.showText && !peek && i === log.length - 1 && phase.k !== "closing" ? "🔊" : l.text}</p>
+              <span>{l.who === "partner" ? avatar : <Mic size={18} aria-hidden />}</span>
+              <p>{l.who === "partner" && !config.showText && !peek && i === log.length - 1 && phase.k !== "closing" ? <Volume2 size={16} aria-label="spoken" /> : l.text}</p>
             </div>
           ))}
         </div>

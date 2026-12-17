@@ -1,3 +1,4 @@
+import { ArrowDownRight, ArrowUpRight, CalendarCheck, Droplet, Eye, Flower2, Sprout, Target } from "lucide-react";
 import { useMemo, useState } from "react";
 import { byChrono, chronoKey, type Recording, type TargetVoice } from "../types";
 import { useAnnotations } from "../annotations/AnnotationsProvider";
@@ -42,14 +43,14 @@ export function AutoCoach({
       </p>
       {report.goal && (
         <div className="coach-goal">
-          <RichText>🎯 {report.goal.text}</RichText>
+          <Target size={15} aria-hidden className="inline-icon" /> <RichText>{report.goal.text}</RichText>
         </div>
       )}
 
       {lead ? (
         <InsightCard
           title={lead.title}
-          subtitle={`${leadSubtitle(recording.id)}${lead.goalMatch ? " · and it's what you were working on" : ""}`}
+          subtitle={`${leadSubtitle(recording.id)}${lead.goalMatch ? " · and it's what you're working on" : ""}`}
           badges={lead.badges}
         >
           {lead.body.map((p, i) => (
@@ -58,8 +59,7 @@ export function AutoCoach({
           {lead.area === "register" && detail && detail.phrases.length > 0 && (
             <>
               <p className="coach-vizcap">
-                each dot is one phrase ending · pink = landed in register · blue = trailed below the
-                floor
+                each dot is a phrase ending · pink held up · blue had a big drop
               </p>
               <PhraseEndingStrip detail={detail} />
             </>
@@ -70,17 +70,17 @@ export function AutoCoach({
           ))}
         </InsightCard>
       ) : (
-        <InsightCard title="Nothing big stands out — what a lovely take 🌸" subtitle="Keep doing what you're doing">
+        <InsightCard title="Nothing big stands out. Lovely take." subtitle="Keep doing what you're doing">
           <p>
-            Every cue the coach checks is in a comfortable place. Keep recording the same passage so
-            you can watch for small slips, and try adding a target voice to fine-tune toward.
+            Everything the coach checks is in a good place. Keep recording the same passage to catch small slips, and
+            add a target voice if you want to fine-tune.
           </p>
         </InsightCard>
       )}
 
       {report.next.length > 0 && (
         <>
-          <h4 className="coach-h">Also worth a look</h4>
+          <h4 className="coach-h">Also</h4>
           <div className="coach-grid">
             {report.next.map((f) => (
               <MiniFinding key={f.id} f={f} />
@@ -92,7 +92,9 @@ export function AutoCoach({
       <div className="coach-two">
         {report.wins.length > 0 && (
           <div className="coach-box wins">
-            <h4>🌸 What's going well</h4>
+            <h4>
+              <Flower2 size={16} aria-hidden className="inline-icon" /> Going well
+            </h4>
             <ul>
               {report.wins.map((w, i) => (
                 <li key={i}>
@@ -103,7 +105,9 @@ export function AutoCoach({
           </div>
         )}
         <div className="coach-box plan">
-          <h4>🗓️ Before your next take (~{planMinutes} min)</h4>
+          <h4>
+            <CalendarCheck size={16} aria-hidden className="inline-icon" /> Before next take (~{planMinutes} min)
+          </h4>
           <ol>
             {report.plan.map((p, i) => (
               <li key={i}>
@@ -116,7 +120,9 @@ export function AutoCoach({
 
       {report.sinceLast.length > 0 && <TrendChips lines={report.sinceLast} />}
 
-      <p className="coach-health">💧 {report.healthTip}</p>
+      <p className="coach-health">
+        <Droplet size={15} aria-hidden className="inline-icon" /> {report.healthTip}
+      </p>
       <p className="coach-close">
         <RichText>{report.closing}</RichText>
       </p>
@@ -148,7 +154,7 @@ export function DrillBox({ id, compact = false }: { id: string; compact?: boolea
   return (
     <div className="drill">
       <b>
-        <RichText>🎯 {d.title}</RichText>
+        <Target size={15} aria-hidden className="inline-icon" /> <RichText>{d.title}</RichText>
       </b>
       <span className="coach-min"> · ~{d.minutes} min</span>
       {!compact && <div className="drill-why">{d.why}</div>}
@@ -169,7 +175,7 @@ function MiniFinding({ f }: { f: Finding }) {
   return (
     <div className={`coach-mini ${f.kind}`}>
       <div className="coach-mini-h">
-        {f.kind === "watch" ? "👀 " : "🌱 "}
+        {f.kind === "watch" ? <Eye size={15} aria-hidden className="inline-icon" /> : <Sprout size={15} aria-hidden className="inline-icon" />}{" "}
         {f.title}
       </div>
       {f.badges.length > 0 && (
@@ -206,7 +212,7 @@ function TrendChips({ lines }: { lines: TrendLine[] }) {
       <div className="coach-chips">
         {shown.map((l) => (
           <span key={l.metric.key} className={`tchip ${l.move}`} title={`${show(l.metric, l.from)} → ${show(l.metric, l.to)}`}>
-            {l.move === "better" ? "🌸" : l.move === "worse" ? "↘" : "↔"} {l.metric.label}{" "}
+            {l.move === "better" ? <ArrowUpRight size={13} aria-hidden /> : l.move === "worse" ? <ArrowDownRight size={13} aria-hidden /> : "↔"} {l.metric.label}{" "}
             <b>{showDelta(l.metric, l.to - l.from)}</b>
           </span>
         ))}

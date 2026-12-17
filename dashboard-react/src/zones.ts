@@ -97,7 +97,7 @@ export const JITTER_ZONES: Zone[] = [
 // female, 4 male): FEMALE mean ~9 dB (5…14) · MALE mean ~13 dB (7…16) — ~4 dB
 // apart, female lighter. Direction: lower = lighter/feminine.
 //
-// ⚠️ WEIGHT DOESN'T SCALE WELL AS A GENDER CUE. The male sample is tiny (n=4)
+// NOTE: WEIGHT DOESN'T SCALE WELL AS A GENDER CUE. The male sample is tiny (n=4)
 // and the M/F ranges overlap heavily (plenty of women reach into the "heavy"
 // range); a separate mixed-corpus sample showed almost NO separation at all. So
 // treat the M/F bands as loose orientation only — weight is best read as **your

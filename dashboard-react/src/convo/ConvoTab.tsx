@@ -1,4 +1,6 @@
+import { Bot, ChartColumn, History, Mic, MessagesSquare, PenLine, Plus, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Help, SectionTitle } from "../components/Help";
 import type { ConvoAnswer, Recording } from "../types";
 import * as api from "../api";
 import { ClaudeSetup } from "../coach/ClaudePanel";
@@ -8,7 +10,7 @@ import { listVoices, speak, ttsAvailable } from "./live";
 import { Session, type SessionConfig } from "./Session";
 import { gapRows, readingBaseline, SessionResults } from "./Results";
 
-// 💬 Conversation: answer spoken questions out loud without a script, so your
+// Conversation: answer spoken questions out loud without a script, so your
 // voice has to hold while you're thinking. Prompt cards, scripted phone
 // role-plays, or (optionally) Claude as a real conversation partner.
 
@@ -64,18 +66,21 @@ function SpeechSetup({ stt, onStt }: { stt: api.SttStatus | null; onStt: (s: api
       .then(onStt)
       .catch((e) => setErr(String(e)));
   return (
-    <div className="cv-card">
+    <div className="cv-card has-help">
+      <Help>
+        Writes down what you say in each answer, so you can read it back, and so Claude can reply to it. Uses{" "}
+        {stt.model}. Your audio never leaves this computer.
+      </Help>
       <div className="cv-card-h">
-        <b>🎙️ Speech recognition</b> <span className="ntm-opt">(optional, runs on this computer)</span>
+        <b>
+          <Mic size={16} aria-hidden className="inline-icon" /> Transcripts
+        </b>{" "}
+        <span className="ntm-opt">(optional, on this computer)</span>
       </div>
-      <p className="cl-fine">
-        Writes down what you say in each answer, so you can read it back — and so Claude can actually respond to it.
-        Uses {stt.model}; your audio never leaves this computer.
-      </p>
       {!stt.engine ? (
         <p className="ntm-err">
           The speech engine couldn't load in this build{stt.engine_error ? ` (${stt.engine_error})` : ""}. Rebuilding the
-          app after updating fixes this.
+          app fixes this.
         </p>
       ) : stt.installed ? (
         <div className="cv-row">
@@ -110,7 +115,7 @@ function SpeechSetup({ stt, onStt }: { stt: api.SttStatus | null; onStt: (s: api
                 .catch((e) => setErr(String(e)))
             }
           >
-            Download the speech model ({stt.download_mb} MB)
+            Download the model ({stt.download_mb} MB)
           </button>
           <span className="cl-fine">one-time download · {stt.license}</span>
         </div>
@@ -260,7 +265,7 @@ export function ConvoTab({
   if (!apiOk)
     return (
       <div className="empty">
-        Start the Voice Garden app (or run <code>uv run server.py</code>) to practise conversation.
+        Open the Voice Garden app (or run <code>uv run server.py</code>) to practice talking.
       </div>
     );
 
@@ -286,22 +291,23 @@ export function ConvoTab({
 
   return (
     <>
-      <section className="tab-intro">
+      <section className="tab-intro has-help">
+        <Help>
+          Reading is the easy part. Talking is where voices slip, because you're busy thinking. Answer spoken questions
+          with no script, then see how your voice held up compared with your reading takes.
+        </Help>
         <div>
           <h2 className="section-title" style={{ margin: 0 }}>
-            <span aria-hidden>💬</span> Conversation
+            <MessagesSquare size={22} aria-hidden className="section-icon" /> Talk
           </h2>
-          <p>
-            Reading is the easy part — conversation is where voices slip, because you're busy thinking. Answer spoken
-            questions out loud with no script, then see how your voice held up compared with your reading takes.
-          </p>
+          <p>Answer out loud, no script.</p>
         </div>
       </section>
 
       {viewed && (
         <section>
           <h2 className="section-title">
-            <span aria-hidden>📊</span> {viewed.deck}{" "}
+            <ChartColumn size={22} aria-hidden className="section-icon" /> {viewed.deck}{" "}
             <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-soft)" }}>
               · {new Date(viewed.started).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
             </span>
@@ -323,9 +329,7 @@ export function ConvoTab({
       )}
 
       <section>
-        <h2 className="section-title">
-          <span aria-hidden>🌱</span> New session
-        </h2>
+        <SectionTitle icon={Plus} title="New" />
         <div className="cv-card">
           <div className="cv-row">
             <span className="cv-label">Mode</span>
@@ -333,8 +337,8 @@ export function ConvoTab({
               value={prefs.mode}
               onChange={(v) => set({ mode: v })}
               options={[
-                { v: "practice", label: "🎚️ Practice — live pitch light" },
-                { v: "test", label: "📝 Test — feedback at the end" },
+                { v: "practice", label: "Practice · live pitch light" },
+                { v: "test", label: "Test · feedback at the end" },
               ]}
             />
           </div>
@@ -343,7 +347,9 @@ export function ConvoTab({
           <div className="cv-picks">
             {DECKS.map((d) => (
               <button key={d.id} className={`cv-pick${prefs.pick === d.id ? " on" : ""}`} onClick={() => set({ pick: d.id })}>
-                <span>{d.emoji}</span>
+                <span>
+                  <d.icon size={20} aria-hidden />
+                </span>
                 <b>{d.title}</b>
                 <small>{d.blurb}</small>
               </button>
@@ -352,9 +358,11 @@ export function ConvoTab({
               className={`cv-pick${prefs.pick === CUSTOM_DECK_ID ? " on" : ""}`}
               onClick={() => set({ pick: CUSTOM_DECK_ID })}
             >
-              <span>✍️</span>
-              <b>Your own questions</b>
-              <small>{custom.length ? `${custom.length} saved` : "add questions you want to practise"}</small>
+              <span>
+                <PenLine size={20} aria-hidden />
+              </span>
+              <b>Yours</b>
+              <small>{custom.length ? `${custom.length} saved` : "write your own questions"}</small>
             </button>
           </div>
           <span className="cv-label">Role-play</span>
@@ -365,12 +373,14 @@ export function ConvoTab({
                 className={`cv-pick small${prefs.pick === `scenario:${s.id}` ? " on" : ""}`}
                 onClick={() => set({ pick: `scenario:${s.id}` })}
               >
-                <span>{s.emoji}</span>
+                <span>
+                  <s.icon size={18} aria-hidden />
+                </span>
                 <b>{s.title}</b>
               </button>
             ))}
           </div>
-          {scenario && <p className="cv-goal">🎯 {scenario.goal}</p>}
+          {scenario && <p className="cv-goal">Goal: {scenario.goal}</p>}
 
           {prefs.pick === CUSTOM_DECK_ID && (
             <div className="cv-custom">
@@ -406,13 +416,13 @@ export function ConvoTab({
                 if (v === "claude" && !claudeReady) setClaudeSetup(true);
               }}
               options={[
-                { v: "cards", label: scenario ? "☎️ Scripted lines" : "🌷 Prompt cards" },
+                { v: "cards", label: scenario ? "Scripted lines" : "Prompt cards" },
                 {
                   v: "claude",
-                  label: "🤖 Claude — responds to what you say",
+                  label: "Claude · replies to you",
                   disabled: !sttReady || !claudeReady,
                   title: !sttReady
-                    ? "Needs speech recognition (below) so Claude can hear your answers"
+                    ? "Needs transcripts (below) so Claude can hear your answers"
                     : !claudeReady
                       ? "Needs a Claude connection"
                       : undefined,
@@ -422,7 +432,7 @@ export function ConvoTab({
           </div>
           {(!sttReady || !claudeReady) && (
             <p className="cl-fine">
-              For a real back-and-forth with Claude, turn on speech recognition below
+              For a real back-and-forth with Claude, turn on transcripts below
               {!claudeReady && (
                 <>
                   {" "}and{" "}
@@ -431,7 +441,7 @@ export function ConvoTab({
                   </button>
                 </>
               )}
-              . Claude then hears a transcript of each answer (never the audio) and replies to it.
+              . Claude only gets the text of your answers, never the audio.
             </p>
           )}
           {claudeSetup && claude && !claudeReady && (
@@ -485,7 +495,7 @@ export function ConvoTab({
                 sometimes ask a follow-up
               </label>
             )}
-            <label className="cv-check" title="Short reactions like “oh, really?” while you talk — use headphones">
+            <label className="cv-check" title="Short reactions like “oh, really?” while you talk. Use headphones.">
               <input
                 type="checkbox"
                 checked={prefs.interruptions}
@@ -522,21 +532,21 @@ export function ConvoTab({
                   className="chip-btn"
                   onClick={() => speak("Hi! How has your day been so far?", { voice: prefs.voice, rate: prefs.rate })}
                 >
-                  🔊 test voice
+                  <Volume2 size={14} aria-hidden className="inline-icon" /> test voice
                 </button>
               </>
             ) : (
-              <span className="cl-fine">Speech output isn't available here — questions will be shown on screen.</span>
+              <span className="cl-fine">Speech output isn't available here, so questions show on screen.</span>
             )}
           </div>
           <div className="cv-row">
             <button className="ntm-go" disabled={!canStart} onClick={start}>
-              💬 Start {partner === "claude" ? "a conversation with Claude" : "the session"}
+              <MessagesSquare size={17} aria-hidden /> Start {partner === "claude" ? "talking with Claude" : ""}
             </button>
             <span className="cl-fine">
               {prefs.mode === "practice"
                 ? "A light shows your pitch while you talk."
-                : "No feedback while you talk — results at the end."}{" "}
+                : "No feedback while you talk, results at the end."}{" "}
               Space ends your answer early.
             </span>
           </div>
@@ -546,22 +556,21 @@ export function ConvoTab({
 
       {sessions.length > 0 && (
         <section>
-          <h2 className="section-title">
-            <span aria-hidden>🗂️</span> Your conversations{" "}
-            <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-soft)" }}>
-              · gaps are compared with your last {base.length || "few"} reading take{base.length === 1 ? "" : "s"}
-            </span>
-          </h2>
+          <SectionTitle
+            icon={History}
+            title="Sessions"
+            help={`Each gap compares your talking with your last ${base.length || "few"} reading take${base.length === 1 ? "" : "s"}.`}
+          />
           {trend.length >= 2 && base.length > 0 && (
             <div className="chart-grid">
               <div className="chart-card">
                 <h3>Pitch gap vs reading</h3>
-                <p className="cap">0 = same as reading · closer to 0 (or above) is better</p>
+                <p className="cap">0 = same as reading, above is fine</p>
                 <LineChart points={trend.map((t) => ({ label: t.i, y: t.pitch, title: t.title }))} target={0} />
               </div>
               <div className="chart-card">
-                <h3>Phrase-landing gap vs reading</h3>
-                <p className="cap">how much lower your phrases land when you're thinking on your feet</p>
+                <h3>Landing gap vs reading</h3>
+                <p className="cap">how much lower phrases land while you're thinking</p>
                 <LineChart points={trend.map((t) => ({ label: t.i, y: t.landing, title: t.title }))} color="#d46aa0" target={0} />
               </div>
             </div>
@@ -584,7 +593,7 @@ export function ConvoTab({
                 >
                   <div className="lab-item-main">
                     <b>
-                      {s.claude ? "🤖 " : ""}
+                      {s.claude && <Bot size={15} aria-hidden className="inline-icon" />} 
                       {s.deck}
                     </b>
                     <span>

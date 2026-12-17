@@ -67,7 +67,13 @@ export interface Register {
   ending_drop_st?: number | null;
   /** phrases whose ending briefly collapsed into a creaky trail-off (vocal fry) */
   creaky_endings?: number;
+  /** register v3: how phrases ended, judged against each phrase's own middle */
+  ending_kinds?: Record<EndingKind, number>;
+  /** % of phrases that ended without a big drop or creak (register v3) */
+  endings_ok_pct?: number | null;
 }
+
+export type EndingKind = "rise" | "level" | "soft" | "drop" | "creak";
 
 export interface Recording {
   id: number;
@@ -118,6 +124,15 @@ export interface ClaudeAnalysis {
 // measured with the SAME analyze() pipeline, loaded from targets.json.
 export interface TargetVoice extends Omit<Recording, "label"> {
   name: string;
+}
+
+// One attempt at a Live-tab intonation drill (audio kept, analyzed like a take).
+export interface DrillAttempt extends Omit<Recording, "label"> {
+  name: string;
+  drill_id: string;
+  phrase: string;
+  score: number | null;
+  result: Record<string, unknown>;
 }
 
 // A one-off clip measured in the Analyze tab: never trended, never coached.
@@ -187,7 +202,7 @@ export interface ReferenceVoice {
   source: string;
   audio?: string; // path (relative to public/) to a short playable preview clip
   pitch: { mean_hz: number | null; sd_hz: number | null };
-  formants: { f2_hz: number | null; f3_hz: number | null };
+  formants: { f1_hz?: number | null; f2_hz: number | null; f3_hz: number | null };
   intensity: { mean_db: number | null };
   voice_quality: { hnr_db: number | null; jitter_pct: number | null };
   weight: { h1a3c_db: number | null };
@@ -203,6 +218,10 @@ export interface Phrase {
   min_hz: number;
   started_in_register: boolean;
   ended_in_register: boolean;
+  /** register v3: semitones from the phrase's middle to its ending, and the verdict */
+  ending_drop_st?: number;
+  ending_kind?: EndingKind | null;
+  ended_ok?: boolean;
   sub_register_pct: number;
   ending_hz?: number;
   creaky_end?: boolean;

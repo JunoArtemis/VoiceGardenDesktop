@@ -4,9 +4,10 @@ import { useAnnotations } from "../annotations/AnnotationsProvider";
 import { InsightCard } from "../annotations/lib";
 import { RichText } from "../components/RichText";
 import { buildReport } from "./engine";
+import { Bot, KeyRound, Settings2, Terminal } from "lucide-react";
 import * as api from "../api";
 
-// 🤖 Claude's take — the original Voice Garden workflow (an AI reading the
+// Claude's take — the original Voice Garden workflow (an AI reading the
 // numbers and writing an insight), in-app and optional, shown next to the
 // built-in rules coach so the two can be compared. Claude never sees the
 // built-in coach's answer, so the two reads are independent.
@@ -89,7 +90,9 @@ export function ClaudeSetup({
       </div>
       <div className="cl-route">
         <div className={`cl-route-row${status.route === "api" ? " on" : ""}`}>
-          <span className="cl-route-name">🔑 API key</span>
+          <span className="cl-route-name">
+            <KeyRound size={15} aria-hidden className="inline-icon" /> API key
+          </span>
           {status.key ? (
             <span>
               saved <code>{status.key}</code>
@@ -117,16 +120,18 @@ export function ClaudeSetup({
           )}
         </div>
         <p className="cl-fine">
-          From the Claude Console (console.anthropic.com); billed per analysis to that account. Stored only on this
-          computer, next to your data — never included in exports or backups.
+          From the Claude Console (console.anthropic.com), billed per analysis to that account. Kept only on this
+          computer and never put in exports or backups.
         </p>
         <div className={`cl-route-row${status.route === "claude-code" ? " on" : ""}`}>
-          <span className="cl-route-name">💻 Claude Code</span>
+          <span className="cl-route-name">
+            <Terminal size={15} aria-hidden className="inline-icon" /> Claude Code
+          </span>
           <span>
             {cli ? (
               <>
                 found {cli.version ? <code>{cli.version}</code> : null}
-                {cli.logged_in === false ? " · not signed in — run “claude” once in a terminal to sign in" : cli.logged_in ? " · signed in" : ""}
+                {cli.logged_in === false ? " · not signed in (run “claude” once in a terminal)" : cli.logged_in ? " · signed in" : ""}
               </>
             ) : (
               "not found on this computer"
@@ -137,8 +142,8 @@ export function ClaudeSetup({
           </span>
         </div>
         <p className="cl-fine">
-          Uses your existing Claude Code sign-in and plan, run in the background with every tool switched off. Used
-          when no API key is saved.
+          Uses your Claude Code sign-in and plan, in the background with every tool turned off. Used when there's no
+          API key.
         </p>
       </div>
       <div className="cl-opts">
@@ -173,7 +178,7 @@ export function ClaudeSetup({
       </div>
       <p className="cl-fine">
         Claude receives this take's numbers (pitch, resonance, weight, register and phrase data), its label and note,
-        your earlier takes' numbers and your active target voices — never the audio.
+        your earlier takes' numbers and your active targets. Never the audio.
       </p>
       {err && <p className="ntm-err">{err}</p>}
     </div>
@@ -257,7 +262,7 @@ export function ClaudePanel({
     <div className="cl-panel">
       <div className="cl-head">
         <h3>
-          <span aria-hidden>🤖</span> Claude's take
+          <Bot size={19} aria-hidden className="section-icon" /> Claude
         </h3>
         {ca && (
           <span className="cl-meta">
@@ -267,7 +272,7 @@ export function ClaudePanel({
         )}
         {!showSetup && (
           <button className="chip-btn" onClick={() => setSetupOpen(true)}>
-            ⚙️ settings
+            <Settings2 size={13} aria-hidden className="inline-icon" /> settings
           </button>
         )}
       </div>
@@ -276,12 +281,9 @@ export function ClaudePanel({
 
       {status.route && !r && !working && (
         <div className="cl-ask">
-          <p>
-            Ask Claude to read this take's numbers and write its own analysis — independently of the built-in coach
-            above, so you can see where they agree.
-          </p>
+          <p>Claude reads this take's numbers and writes its own take, separate from the coach above, so you can compare.</p>
           <button className="ntm-go" onClick={ask}>
-            🤖 Ask Claude about this take
+            <Bot size={17} aria-hidden /> Ask Claude
           </button>
         </div>
       )}
@@ -304,11 +306,11 @@ export function ClaudePanel({
             <div className={`cl-agree${coachLead.area === r.lead.area ? " same" : ""}`}>
               {coachLead.area === r.lead.area ? (
                 <>
-                  🤝 <b>They agree:</b> both point at your <b>{AREA_WORDS[r.lead.area]}</b> first.
+                  <b>They agree:</b> both point at your <b>{AREA_WORDS[r.lead.area]}</b> first.
                 </>
               ) : (
                 <>
-                  🔀 <b>Different reads:</b> the built-in coach leads with <b>{AREA_WORDS[coachLead.area as CoachArea] ?? coachLead.area}</b>,
+                  <b>Different reads:</b> the coach leads with <b>{AREA_WORDS[coachLead.area as CoachArea] ?? coachLead.area}</b>,
                   Claude with <b>{AREA_WORDS[r.lead.area]}</b>.
                 </>
               )}
@@ -352,7 +354,7 @@ export function ClaudePanel({
           {r.drill && (
             <div className="drill cl-drill">
               <b>
-                <RichText>🎯 {r.drill.name}</RichText>
+                <RichText>{r.drill.name}</RichText>
               </b>
               <ol>
                 {r.drill.steps.map((s, i) => (
@@ -371,7 +373,7 @@ export function ClaudePanel({
 
           {r.progress && (
             <p className="cl-progress">
-              <b>📈 Since earlier takes:</b> <RichText>{r.progress}</RichText>
+              <b>Since earlier takes:</b> <RichText>{r.progress}</RichText>
             </p>
           )}
 
@@ -395,7 +397,7 @@ export function ClaudePanel({
           )}
           <div className="cl-foot">
             <span className="cl-fine">
-              Claude reads the same numbers you see — it can't hear the recording, and it can be wrong.
+              Claude reads the same numbers you see. It can't hear you, and it can be wrong.
             </span>
             {status.route && (
               <button className="chip-btn" onClick={ask}>

@@ -49,7 +49,7 @@ export function PhraseEndingStrip({ detail }: { detail: RecordingDetail }) {
             x2={x(i)}
             y1={y(p.offset_hz)}
             y2={y(minHz)}
-            stroke={p.ended_in_register ? FEM : MASC}
+            stroke={(p.ended_ok ?? p.ended_in_register) ? FEM : MASC}
             strokeWidth={2}
             opacity={0.45}
           />
@@ -57,19 +57,19 @@ export function PhraseEndingStrip({ detail }: { detail: RecordingDetail }) {
             cx={x(i)}
             cy={y(p.offset_hz)}
             r={5}
-            fill={p.ended_in_register ? FEM : MASC}
+            fill={(p.ended_ok ?? p.ended_in_register) ? FEM : MASC}
             stroke="#fff"
             strokeWidth={1.5}
           >
             <title>
               phrase {i + 1}: ended at {p.offset_hz} Hz —{" "}
-              {p.ended_in_register ? "landed in register 💕" : "fell out"}
+              {(p.ended_ok ?? p.ended_in_register) ? "held up" : "dropped"}
             </title>
           </circle>
         </g>
       ))}
       <text x={pad.l} y={H - 6} fontSize="10" fill="#9d8ba8">
-        each dot = a phrase ending · blue = fell out of register
+        each dot is a phrase ending · blue = big drop
       </text>
     </svg>
   );

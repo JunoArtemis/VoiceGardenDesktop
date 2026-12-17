@@ -1,4 +1,4 @@
-// 🎯 Mimic scoring: how close is an attempt to its sample clip?
+// Mimic scoring: how close is an attempt to its sample clip?
 //
 // Eight voice-feminization parameters, each scored 0–100 for closeness and
 // weighted EQUALLY in the overall score:

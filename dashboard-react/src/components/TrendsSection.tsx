@@ -80,7 +80,7 @@ export function TrendsSection({
       <div className="chart-grid">
         {R.length < 2 && (
           <p className="cap" style={{ gridColumn: "1/-1", margin: "0 0 4px" }}>
-            add another recording to watch the lines grow 🌱
+            add another take to start seeing lines
           </p>
         )}
         {charts.map((c) => (

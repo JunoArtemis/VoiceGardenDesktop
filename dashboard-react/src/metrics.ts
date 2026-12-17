@@ -55,7 +55,7 @@ export const METRICS: Record<MetricKey, MetricDef> = {
     take: (r) => r.pitch.mean_hz,
     ref: (v) => v.pitch.mean_hz,
     showRefs: true,
-    blurb: "where you sit vs. real men's & women's voices · 165 Hz+ reads feminine",
+    blurb: "you vs real women's and men's voices · 165 Hz+ reads feminine",
   },
   loudness: {
     key: "loudness",
@@ -67,7 +67,7 @@ export const METRICS: Record<MetricKey, MetricDef> = {
     take: (r) => r.intensity.mean_db,
     ref: (v) => v.intensity.mean_db,
     showRefs: false,
-    blurb: "louder = more present · this one isn't gendered, just your takes here",
+    blurb: "louder = more present · not a gender thing",
   },
   sd: {
     key: "sd",
@@ -79,7 +79,7 @@ export const METRICS: Record<MetricKey, MetricDef> = {
     take: (r) => r.pitch.sd_hz,
     ref: (v) => v.pitch.sd_hz,
     showRefs: false,
-    blurb: "how much your melody moves · ~20–40 Hz is lively, natural speech",
+    blurb: "how much your pitch moves · ~20–40 Hz is lively",
   },
   hnr: {
     key: "hnr",
@@ -91,7 +91,7 @@ export const METRICS: Record<MetricKey, MetricDef> = {
     take: (r) => r.voice_quality.hnr_db,
     ref: (v) => v.voice_quality.hnr_db,
     showRefs: false,
-    blurb: "higher = clearer, lower = breathier · a skill cue, not a gender cue",
+    blurb: "higher = clearer · a skill thing, not a gender thing",
   },
   jitter: {
     key: "jitter",
@@ -103,7 +103,7 @@ export const METRICS: Record<MetricKey, MetricDef> = {
     take: (r) => r.voice_quality.jitter_pct,
     ref: (v) => v.voice_quality.jitter_pct,
     showRefs: false,
-    blurb: "lower = steadier · a skill cue, not a gender cue",
+    blurb: "lower = steadier · a skill thing, not a gender thing",
   },
   weight: {
     key: "weight",
@@ -115,7 +115,7 @@ export const METRICS: Record<MetricKey, MetricDef> = {
     take: (r) => r.weight?.h1a3c_db ?? null,
     ref: (v) => v.weight.h1a3c_db,
     showRefs: true,
-    blurb: "source spectral tilt (corrected H1*–A3*) · lighter leans feminine — but weight doesn't gender-separate reliably, so watch your OWN change over time",
+    blurb: "lower = lighter · people overlap a lot, so watch your own trend",
   },
   f2: {
     key: "f2",
@@ -127,7 +127,7 @@ export const METRICS: Record<MetricKey, MetricDef> = {
     take: (r) => r.formants.f2_hz,
     ref: (v) => v.formants?.f2_hz,
     showRefs: true,
-    blurb: "main brightness cue · median over vowel nuclei · higher = smaller, brighter tract (reads feminine)",
+    blurb: "main brightness cue · higher = brighter (reads feminine)",
   },
   f3: {
     key: "f3",
@@ -139,7 +139,7 @@ export const METRICS: Record<MetricKey, MetricDef> = {
     take: (r) => r.formants.f3_hz,
     ref: (v) => v.formants?.f3_hz,
     showRefs: true,
-    blurb: "supports brightness · higher = brighter / lighter resonance",
+    blurb: "backs up brightness · higher = brighter",
   },
   ending: {
     key: "ending",
@@ -151,6 +151,6 @@ export const METRICS: Record<MetricKey, MetricDef> = {
     take: (r) => r.register?.ending_hz,
     ref: (v) => v.register?.ending_hz,
     showRefs: true,
-    blurb: "where your phrases land (last 150 ms) vs. real men's & women's voices",
+    blurb: "where your phrases land vs real women's and men's voices",
   },
 };

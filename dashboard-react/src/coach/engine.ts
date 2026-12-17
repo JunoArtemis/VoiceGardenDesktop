@@ -1,4 +1,4 @@
-// 🌷 The Voice Garden coach — a deterministic rules engine.
+// The Voice Garden coach — a deterministic rules engine.
 //
 // It does what the `analyze-voice` skill asked an AI agent to do, offline:
 // read one take's numbers (plus earlier takes and any target voices), rank the
@@ -93,26 +93,26 @@ export interface CoachInput {
 
 // ------------------------------------------------------------- flavor text ---
 const GREETINGS = [
-  "Hi lovely — let's see what this take is telling us 🌸",
-  "Another take in the garden! Here's your compass for today 🌷",
-  "You showed up and recorded — that's the hardest part done 💕",
-  "Ooh, fresh data! Let's take a gentle look 🌱",
-  "Welcome back! Let's find your next small step ✨",
+  "Hi! Let's see what this take says.",
+  "New take, let's look.",
+  "You recorded today. That's the hard part.",
+  "Okay, fresh numbers. Here's what I see.",
+  "Welcome back. Here's your next small step.",
 ];
 const LEAD_SUBTITLES = [
   "Your biggest lever right now",
-  "If you practice one thing before your next take, make it this",
-  "The most clockable thing in this take",
-  "Where a little practice will go the furthest",
+  "If you practice one thing before the next take, make it this",
+  "The thing people will notice most",
+  "Where a little practice goes furthest",
 ];
 const CLOSINGS = [
-  "Small, steady steps — you're doing the work, and it shows 💗",
-  "Be proud of yourself for practicing today. See you next take 🌷",
-  "Voices grow like gardens: slowly, then all at once 🌱",
-  "The numbers are a compass; your ears are the map 🎀",
-  "One focus at a time. You've got this 💕",
+  "Small steps. You're doing the work and it shows.",
+  "Proud of you for practicing today. See you next take.",
+  "Voices change slowly, then all at once.",
+  "The numbers are a guide. Your ears get the final say.",
+  "One thing at a time. You've got this.",
 ];
-const IMPROVE_CHEERS = ["lovely!", "go you!", "that's real progress 🌸", "nice work!", "it's working 💕"];
+const IMPROVE_CHEERS = ["nice!", "go you!", "that's real progress.", "love that.", "it's working."];
 
 function pick<T>(arr: T[], seed: number): T {
   return arr[Math.abs(Math.floor(seed)) % arr.length];
@@ -170,39 +170,63 @@ const registerRule: Rule = (r, d) => {
   const mid = reg.mid_sub_pct ?? 0;
   const off = reg.offset_sub_pct ?? 0;
   const landed = reg.phrases_landed_pct;
+  // v3: endings judged against each phrase's own middle
+  const ok = reg.endings_ok_pct ?? null;
+  const kinds = reg.ending_kinds;
   const floor = reg.floor_hz;
-  if (inReg >= 93 && (landed ?? 100) >= 85) return null;
+  if (inReg >= 93 && (ok ?? landed ?? 100) >= 85) return null;
 
-  const fell = d?.phrases.filter((p) => !p.ended_in_register).length ?? null;
+  const fell = d?.phrases.filter((p) => !(p.ended_ok ?? p.ended_in_register)).length ?? null;
   const total = d?.phrases.length ?? reg.n_phrases;
   const raw = reg.semitones_sd;
   const honest = reg.in_register_semitones_sd;
   const mirage =
     raw !== null && honest !== null && raw - honest >= 1.5
-      ? `Heads up: your raw pitch movement (${round(raw, 1)} st) looks lively, but a good chunk of that is drops out of register — your true in-register melody is ${round(honest, 1)} st.`
+      ? `Your raw pitch movement (${round(raw, 1)} st) looks lively, but a lot of that is drops under the floor. Your real melody is ${round(honest, 1)} st.`
       : null;
 
   const base = clamp01((100 - inReg) / 35) * 0.8 + 0.1;
   const endingsLed = off >= 15 && off - Math.max(on, mid) >= 8;
   const onsetLed = on >= 15 && on - Math.max(mid, off) >= 8;
 
+  if (ok !== null && ok < 70 && kinds) {
+    const hard = kinds.drop;
+    return {
+      id: "register-endings-drop",
+      area: "register",
+      kind: "focus",
+      severity: Math.min(1, Math.max(base, 0.45) + 0.12),
+      title: "Your endings drop hard",
+      body: [
+        `${hard} of ${total} phrases ended with a big drop, more than ~4.5 semitones below the middle of the phrase.`,
+        "A little fall at the end is normal. A big one is what people notice. Keep the last word floating, like there's more coming.",
+        ...(mirage ? [mirage] : []),
+      ],
+      badges: [`${ok}% endings held up`],
+      drills: ["hold-last-note", "phrase-lift", "pitch-emphasis"],
+    };
+  }
   if (endingsLed) {
+    const endingsFine = ok !== null && ok >= 70;
     return {
       id: "register-endings",
       area: "register",
       kind: "focus",
-      severity: Math.min(1, base + 0.12),
-      title: "Phrase endings are slipping out of register",
-      body: [
-        `In the last third of your phrases, ${round(off, 0)}% of the voice dipped below ${floor} Hz, compared with ${round(on, 0)}% at the starts. ${fell !== null ? `${fell} of ${total} phrases ended below the floor.` : ""}`,
-        "Trailing-off endings are one of the most noticeable cues, and one of the most fixable: the voice is fine through most of the phrase and just lets go at the end.",
-        ...(mirage ? [mirage] : []),
-      ],
-      badges: [
-        `${round(off, 0)}% sub-register at endings`,
-        ...(landed !== null ? [`${landed}% endings landed`] : []),
-      ],
-      drills: ["hold-last-note", "phrase-lift", "base-pitch-anchor"],
+      severity: Math.min(1, base + (endingsFine ? 0.02 : 0.12)),
+      title: endingsFine ? "Your voice sits low by the end of phrases" : "Endings slip under your floor",
+      body: endingsFine
+        ? [
+            `${round(off, 0)}% of the last third of your phrases sat under ${floor} Hz, but the endings themselves don't fall much (${ok}% held up). So it's your overall level, not the endings.`,
+            "Let your home note sit a little higher, or lower the floor if this pitch feels right for you.",
+            ...(mirage ? [mirage] : []),
+          ]
+        : [
+            `${round(off, 0)}% of the last third of your phrases dipped under ${floor} Hz, vs ${round(on, 0)}% at the starts.${fell !== null ? ` ${fell} of ${total} phrases ended low.` : ""}`,
+            "Your voice is fine through most of the phrase and lets go at the end. Lift the last word, or sit your whole voice a touch higher.",
+            ...(mirage ? [mirage] : []),
+          ],
+      badges: [`${round(off, 0)}% under the floor at endings`, ...(ok !== null ? [`${ok}% endings held up`] : landed !== null ? [`${landed}% endings above floor`] : [])],
+      drills: endingsFine ? ["base-pitch-anchor", "hum-sweet-spot"] : ["hold-last-note", "phrase-lift", "base-pitch-anchor"],
     };
   }
   if (onsetLed) {
@@ -211,13 +235,13 @@ const registerRule: Rule = (r, d) => {
       area: "register",
       kind: "focus",
       severity: base,
-      title: "Phrases are starting low",
+      title: "Phrases start low",
       body: [
-        `${round(on, 0)}% of the voice at the start of your phrases sat below ${floor} Hz — more than the middles (${round(mid, 0)}%) or endings (${round(off, 0)}%).`,
-        "That usually means each sentence begins in chest register and climbs up. Starting right on your home note fixes a lot of it.",
+        `${round(on, 0)}% of your phrase starts sat under ${floor} Hz, more than the middles (${round(mid, 0)}%) or endings (${round(off, 0)}%).`,
+        "Each sentence starts in chest voice and climbs. Start right on your home note instead.",
         ...(mirage ? [mirage] : []),
       ],
-      badges: [`${round(on, 0)}% sub-register at starts`, `${round(inReg, 0)}% in register`],
+      badges: [`${round(on, 0)}% under the floor at starts`, `${round(inReg, 0)}% above floor`],
       drills: ["onset-start-high", "base-pitch-anchor"],
     };
   }
@@ -226,12 +250,12 @@ const registerRule: Rule = (r, d) => {
     area: "register",
     kind: "focus",
     severity: base,
-    title: "The voice drops out of register in places",
+    title: "Your voice dips under the floor in places",
     body: [
-      `${round(inReg, 0)}% of your voiced speech stayed above ${floor} Hz. The dips are spread through the phrases (starts ${round(on, 0)}% · middles ${round(mid, 0)}% · endings ${round(off, 0)}%), so it's more about your home note than one spot.`,
+      `${round(inReg, 0)}% of your voice stayed above ${floor} Hz. The dips are spread out (starts ${round(on, 0)}% · middles ${round(mid, 0)}% · endings ${round(off, 0)}%), so it's your home note more than one spot.`,
       ...(mirage ? [mirage] : []),
     ],
-    badges: [`${round(inReg, 0)}% in register`],
+    badges: [`${round(inReg, 0)}% above floor`],
     drills: ["base-pitch-anchor", "awww"],
   };
 };
@@ -246,10 +270,10 @@ const pitchRule: Rule = (r) => {
       area: "pitch",
       kind: "watch",
       severity: 0.3,
-      title: "Pitch is running high — check it feels easy",
+      title: "Pitch is running high. Check it feels easy",
       body: [
-        `Your average was ${round(p, 0)} Hz. That's well above what you need; going very high can tip into strain or a falsetto-like sound.`,
-        "If it feels effortless, great. If not, let your home note settle a little lower and lean on resonance instead.",
+        `Your average was ${round(p, 0)} Hz. That's more than you need, and going very high can tip into strain or sound falsetto-y.`,
+        "If it feels effortless, great. If not, let your home note settle lower and lean on resonance instead.",
       ],
       badges: [`${round(p, 0)} Hz avg`],
       drills: ["base-pitch-anchor", "lip-trills"],
@@ -262,10 +286,10 @@ const pitchRule: Rule = (r) => {
     area: "pitch",
     kind: "focus",
     severity: low ? 0.55 : 0.35,
-    title: low ? "Pitch is sitting on the low side" : "Pitch is in the in-between zone",
+    title: low ? "Pitch is on the low side" : "Pitch is in the in-between zone",
     body: [
-      `Your average was ${round(p, 0)} Hz (${low ? "below ~145" : "between ~145 and 165"} Hz). Many listeners start hearing a voice as feminine from around 165 Hz, but pitch works best as a helper: lifting it a little tends to lighten weight and brighten resonance along with it.`,
-      "Aim for a comfortable home note (around 200 Hz is a common sweet spot) rather than the highest note you can hold.",
+      `Your average was ${round(p, 0)} Hz (${low ? "below ~145" : "between ~145 and 165"} Hz). Most people start hearing feminine from around 165 Hz. Lifting pitch a little also tends to lighten weight and brighten resonance.`,
+      "Find a comfy home note (around 200 Hz is a common sweet spot), not the highest note you can hold.",
     ],
     badges: [`${round(p, 0)} Hz avg`],
     drills: ["hum-sweet-spot", "base-pitch-anchor", "sirens"],
@@ -289,11 +313,11 @@ const resonanceRule: Rule = (r) => {
     title: dark
       ? "Resonance is on the darker side"
       : z2?.name === "neutral"
-        ? "Resonance is close — a touch more brightness would help"
-        : "F2 is bright, but F3 is lagging",
+        ? "Resonance is close. A bit more brightness would help"
+        : "F2 is bright, F3 is lagging",
     body: [
-      `Your vowel resonance measured F2 ${round(f2, 0)} Hz${f3 !== null ? ` and F3 ${round(f3, 0)} Hz` : ""}. In the reference voices, women averaged around 1450 / 2740 Hz and men around 1280 / 2520 Hz.`,
-      "Resonance (how 'big' the voice sounds) is often the biggest lever after pitch, and you can change it without changing pitch at all.",
+      `Your vowels measured F2 ${round(f2, 0)} Hz${f3 !== null ? ` and F3 ${round(f3, 0)} Hz` : ""}. The reference women average about 1450 / 2740 Hz, the men about 1280 / 2520 Hz.`,
+      "Resonance (how big the voice sounds) is often the biggest lever after pitch, and it doesn't need any pitch change.",
     ],
     badges: [`F2 ${round(f2, 0)} Hz`, ...(f3 !== null ? [`F3 ${round(f3, 0)} Hz`] : [])],
     drills: ["small-dog", "resonance-stepping", "whisper-slides", "vowel-contrast"],
@@ -312,10 +336,10 @@ const weightRule: Rule = (r) => {
         area: "weight",
         kind: "watch",
         severity: 0.35,
-        title: "Light weight — make sure it isn't just breathiness",
+        title: "Light weight, but check it isn't just air",
         body: [
-          `Weight measured light (${round(w, 1)} dB), but clarity was low (HNR ${round(hnr, 1)} dB). Breathiness can hide weight rather than actually reduce it, and it's tiring to keep up.`,
-          "Try keeping the same light quality with a cleaner, less airy tone.",
+          `Weight measured light (${round(w, 1)} dB), but clarity was low (HNR ${round(hnr, 1)} dB). Breathiness hides weight more than it removes it, and it's tiring.`,
+          "Keep the same lightness with a cleaner, less airy tone.",
         ],
         badges: [`weight ${round(w, 1)} dB`, `HNR ${round(hnr, 1)} dB`],
         drills: ["hum-into-speech", "awww"],
@@ -329,10 +353,10 @@ const weightRule: Rule = (r) => {
     area: "weight",
     kind: "focus",
     severity: heavy ? 0.5 : 0.25,
-    title: heavy ? "The voice is carrying some weight" : "Weight is in the middle",
+    title: heavy ? "Your voice is carrying some weight" : "Weight is in the middle",
     body: [
-      `Weight (the thickness of the voice itself, separate from pitch and resonance) measured ${round(w, 1)} dB — lower is lighter.`,
-      "This one overlaps a lot between people, so treat it as your own trend over time rather than a verdict. Lightening it usually comes from thinner, easier fold vibration — not from adding air.",
+      `Weight (how thick the voice itself sounds, apart from pitch and resonance) measured ${round(w, 1)} dB. Lower is lighter.`,
+      "People overlap a lot here, so watch your own trend. Lighter comes from thinner, easier vibration, not from adding air.",
     ],
     badges: [`weight ${round(w, 1)} dB`],
     drills: ["awww", "yawn-down", "sirens"],
@@ -347,10 +371,10 @@ const melodyRule: Rule = (r) => {
     area: "melody",
     kind: "focus",
     severity: 0.42,
-    title: "Melody is a little flat",
+    title: "Your melody is a bit flat",
     body: [
-      `Your in-register melody moved ${round(m, 1)} semitones (with drops out of register removed). Lively, natural speech often lands around 3–4.`,
-      "More intonation — rising for emphasis, varying speed — is one of the features listeners link with feminine speech, and it's fun to practice.",
+      `Your melody moved ${round(m, 1)} semitones (drops under the floor left out). Lively speech is usually around 3–4.`,
+      "More intonation, like lifting the important words, is one of the cues people link with feminine speech. The Intonation drills in Live are made for this.",
     ],
     badges: [`melody ${round(m, 1)} st`],
     drills: ["overact-phrases", "pitch-emphasis"],
@@ -367,10 +391,10 @@ const clarityRule: Rule = (r) => {
     area: "clarity",
     kind: "focus",
     severity: 0.38,
-    title: "There's some breathiness in the tone",
+    title: "There's some air in the tone",
     body: [
-      `Clarity (HNR) was ${round(h, 1)} dB. Full passages always read lower than a held vowel, so compare this with your own past takes rather than textbook numbers.`,
-      "Excess air makes the voice tire faster and can mask what's really happening with weight.",
+      `Clarity (HNR) was ${round(h, 1)} dB. Full passages always read lower than a held vowel, so compare with your own takes.`,
+      "Extra air tires your voice faster and hides what's really happening with weight.",
     ],
     badges: [`HNR ${round(h, 1)} dB`],
     drills: ["hum-into-speech", "breathiness-stepping", "firm-onsets"],
@@ -388,7 +412,7 @@ const steadinessRule: Rule = (r) => {
     severity: 0.22,
     title: "A little roughness or creak",
     body: [
-      `Jitter was ${j === null ? "—" : round(j, 2)}% and shimmer ${s === null ? "—" : round(s, 1)}%. On a read passage these are usually creak at phrase ends or running low on air.`,
+      `Jitter was ${j === null ? "—" : round(j, 2)}% and shimmer ${s === null ? "—" : round(s, 1)}%. On a read passage that's usually creak at phrase ends or running out of air.`,
     ],
     badges: [`jitter ${j === null ? "—" : round(j, 2)}%`],
     drills: ["lip-trills", "steady-airflow"],
@@ -405,7 +429,7 @@ const loudnessRule: Rule = (r) => {
     severity: 0.15,
     title: "On the quiet side",
     body: [
-      `Average loudness was ${round(l, 0)} dB. Mic distance changes this a lot, so only worry if it matches how it felt. Speaking very softly can hide habits you'll want to train for real conversations.`,
+      `Average loudness was ${round(l, 0)} dB. Mic distance changes this a lot, so only worry if it felt quiet too. Very soft speech hides habits you'll want to train for real conversations.`,
     ],
     badges: [`${round(l, 0)} dB`],
     drills: ["volume-airflow"],
@@ -450,7 +474,7 @@ export function buildReport({ recording: r, detail, history, targets }: CoachInp
   for (const t of sinceLast) {
     if (t.move !== "worse" || t.metric.key === "loudness") continue;
     const f = findings.find((x) => x.area === t.metric.area);
-    const line = `${t.metric.label} slipped a little since last take (${show(t.metric, t.from)} → ${show(t.metric, t.to)}). One take is just one data point — keep an eye on it.`;
+    const line = `${t.metric.label} slipped a little since last take (${show(t.metric, t.from)} → ${show(t.metric, t.to)}). One take is one data point, just keep an eye on it.`;
     if (f) {
       f.severity = Math.min(1, f.severity + 0.08);
       if (!f.body.some((b) => b.startsWith(t.metric.label))) f.body.push(line);
@@ -477,8 +501,8 @@ export function buildReport({ recording: r, detail, history, targets }: CoachInp
   for (const g of gaps) {
     if (g.matched || g.beyond || g.size < 0.35) continue;
     const m = g.metric;
-    const sentence = `Your target's ${m.label} is ${show(m, g.target)} — about ${show(m, Math.abs(g.gap))} ${g.towardWord} than this take${
-      g.closer === true ? ", and you moved closer since last time 🎯" : g.closer === false ? " (a bit further than last take)" : ""
+    const sentence = `Your target's ${m.label} is ${show(m, g.target)}, about ${show(m, Math.abs(g.gap))} ${g.towardWord} than this take${
+      g.closer === true ? ", and you moved closer since last time" : g.closer === false ? " (a bit further than last take)" : ""
     }.`;
     const targetSev = 0.3 + 0.35 * Math.min(1, g.size);
     const f = findings.find((x) => x.area === m.area);
@@ -501,8 +525,8 @@ export function buildReport({ recording: r, detail, history, targets }: CoachInp
         body: [
           `${m.label} was ${show(m, g.you)} this take. ${sentence}`,
           againstDefault
-            ? "That's the opposite of the generic advice — and that's fine. Your target is your goal; aim for it rather than for 'more'."
-            : "Matching one aspect at a time is the way to get there.",
+            ? "That's the opposite of the usual advice, and that's fine. Your target is your goal, so aim for it."
+            : "One thing at a time gets you there.",
         ],
         badges: [`you ${show(m, g.you)}`, `target ${show(m, g.target)}`],
         drills: m.key === "pitch" && g.gap < 0 ? ["base-pitch-anchor", "lip-trills"] : defaultDrills(m.area),
@@ -523,11 +547,11 @@ export function buildReport({ recording: r, detail, history, targets }: CoachInp
     const t = m ? sinceLast.find((x) => x.metric.key === m.key) : undefined;
     let text = `You said you were working on ${AREA_NAMES[a]}.`;
     if (t && t.move === "better") {
-      text += ` ${t.metric.label} went ${show(m!, t.from)} → ${show(m!, t.to)} — that focus is paying off ${pick(IMPROVE_CHEERS, seed)}`;
+      text += ` ${t.metric.label} went ${show(m!, t.from)} → ${show(m!, t.to)}. It's paying off, ${pick(IMPROVE_CHEERS, seed)}`;
     } else if (t && t.move === "same") {
-      text += ` ${t.metric.label} held about steady (${show(m!, t.to)}). These change in small steps — keep at it.`;
+      text += ` ${t.metric.label}: about the same (${show(m!, t.to)}). These move in small steps, keep going.`;
     } else if (t && t.move === "worse") {
-      text += ` ${t.metric.label} moved the other way this time (${show(m!, t.from)} → ${show(m!, t.to)}). Focusing hard on one thing often wobbles it at first; that's normal.`;
+      text += ` ${t.metric.label} moved the other way this time (${show(m!, t.from)} → ${show(m!, t.to)}). Focusing hard on something often wobbles it at first. Normal.`;
     } else if (m) {
       text += ` This take measured ${show(m, val(m, r))}.`;
     }
@@ -544,7 +568,7 @@ export function buildReport({ recording: r, detail, history, targets }: CoachInp
     if (t.move !== "better" || awayFromTarget(t)) continue;
     wins.push({
       area: t.metric.area,
-      text: `${t.metric.label}: ${show(t.metric, t.from)} → ${show(t.metric, t.to)} since last take — ${t.metric.better === "up" ? t.metric.upWord : t.metric.downWord}`,
+      text: `${t.metric.label}: ${show(t.metric, t.from)} → ${show(t.metric, t.to)} since last take, ${t.metric.better === "up" ? t.metric.upWord : t.metric.downWord}`,
     });
   }
   for (const t of sinceStart) {
@@ -557,9 +581,9 @@ export function buildReport({ recording: r, detail, history, targets }: CoachInp
   const strong: [boolean, Area, string][] = [
     [(r.pitch.mean_hz ?? 0) >= 165 && (r.pitch.mean_hz ?? 0) <= 250, "pitch", `Pitch in the feminine zone (${round(r.pitch.mean_hz ?? 0, 0)} Hz)`],
     [zoneOf(F2_ZONES, r.formants.f2_hz)?.name === "bright", "resonance", `Bright resonance (F2 ${round(r.formants.f2_hz ?? 0, 0)} Hz)`],
-    [(r.register?.phrases_landed_pct ?? 0) >= 85, "register", `${r.register?.phrases_landed_pct}% of phrase endings stayed in register`],
-    [(val(METRIC_BY_KEY.melody, r) ?? 0) >= 3.5, "melody", `Lively in-register melody (${round(val(METRIC_BY_KEY.melody, r) ?? 0, 1)} st)`],
-    [zoneOf(WEIGHT_ZONES, r.weight?.h1a3c_db)?.name === "light" && (r.voice_quality.hnr_db ?? 0) >= 10, "weight", "Light vocal weight without getting breathy"],
+    [(r.register?.endings_ok_pct ?? r.register?.phrases_landed_pct ?? 0) >= 85, "register", `${r.register?.endings_ok_pct ?? r.register?.phrases_landed_pct}% of your phrase endings held up`],
+    [(val(METRIC_BY_KEY.melody, r) ?? 0) >= 3.5, "melody", `Lively melody (${round(val(METRIC_BY_KEY.melody, r) ?? 0, 1)} st)`],
+    [zoneOf(WEIGHT_ZONES, r.weight?.h1a3c_db)?.name === "light" && (r.voice_quality.hnr_db ?? 0) >= 10, "weight", "Light weight without getting breathy"],
   ];
   for (const [ok, area, text] of strong) {
     if (ok && !wins.some((w) => w.area === area) && !findings.some((f) => f.area === area && f.kind === "focus")) {
@@ -568,7 +592,7 @@ export function buildReport({ recording: r, detail, history, targets }: CoachInp
   }
   for (const g of gaps) {
     if (g.matched && !wins.some((w) => w.area === g.metric.area)) {
-      wins.push({ area: g.metric.area, text: `${g.metric.label} matches your target voice 🎯` });
+      wins.push({ area: g.metric.area, text: `${g.metric.label} matches your target` });
     } else if (g.beyond && g.size >= 0.35 && !wins.some((w) => w.area === g.metric.area)) {
       wins.push({ area: g.metric.area, text: `${g.metric.label} is already past your target (${show(g.metric, g.you)} vs ${show(g.metric, g.target)})` });
     }
@@ -616,12 +640,12 @@ export function buildReport({ recording: r, detail, history, targets }: CoachInp
       ? Math.round((Date.parse(dates[dates.length - 1]) - Date.parse(dates[0])) / 864e5)
       : 0;
   const context = isFirst
-    ? "This is your first take — your baseline 🌱 Everything from here gets measured against it."
+    ? "Your first take. This is your baseline, everything after gets compared with it."
     : `Take ${prior.length + 1} · ${spanDays > 0 ? `${spanDays} day${spanDays === 1 ? "" : "s"} since your first take` : "same day as your first take"}${
         targets.length ? ` · comparing with ${targets.length === 1 ? `“${targets[0].name}”` : `${targets.length} target voices`}` : ""
       }${
         prev && (prev.passage_name || r.passage_name) && prev.passage_name !== r.passage_name
-          ? ` · note: a different reading passage than last take, so take small changes with a grain of salt`
+          ? ` · different passage than last take, so small changes might just be the text`
           : ""
       }`;
 

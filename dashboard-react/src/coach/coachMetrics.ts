@@ -81,8 +81,8 @@ export const COACH_METRICS: CoachMetric[] = [
     upWord: "more melodic", downWord: "flatter", targetable: true, decimals: 1,
   },
   {
-    key: "landed", label: "Phrase endings landed", unit: "%", area: "register",
-    get: (r) => r.register?.phrases_landed_pct, noise: 10, scale: 30, better: "up",
+    key: "landed", label: "Endings held up", unit: "%", area: "register",
+    get: (r) => r.register?.endings_ok_pct ?? r.register?.phrases_landed_pct, noise: 10, scale: 30, better: "up",
     upWord: "steadier endings", downWord: "more endings dropping", targetable: false, decimals: 0,
   },
   {

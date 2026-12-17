@@ -1,3 +1,5 @@
+import { ChartColumn, Film, History, Mic, Plus, Repeat2, Shuffle, Trophy } from "lucide-react";
+import { Help } from "../components/Help";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MimicAttempt, MimicClip, RecordingDetail } from "../types";
 import * as api from "../api";
@@ -7,7 +9,7 @@ import { ClipEditor } from "./ClipEditor";
 import { GameStage } from "./GameStage";
 import { Results, Stars } from "./Results";
 
-// 🎭 Mimic: upload clips of voices you like, then try to say each one exactly
+// Mimic: upload clips of voices you like, then try to say each one exactly
 // like it. Every attempt is scored on eight voice parameters, weighted equally.
 
 interface Scored {
@@ -141,7 +143,7 @@ export function MimicTab({ apiOk, version, onDataChanged }: { apiOk: boolean; ve
   if (!apiOk)
     return (
       <div className="empty">
-        Start the Voice Garden app (or run <code>uv run server.py</code>) to play Mimic.
+        Open the Voice Garden app (or run <code>uv run server.py</code>) to play Mimic.
       </div>
     );
 
@@ -150,33 +152,34 @@ export function MimicTab({ apiOk, version, onDataChanged }: { apiOk: boolean; ve
 
   return (
     <>
-      <section className="tab-intro">
+      <section className="tab-intro has-help">
+        <Help>
+          Add short clips of voices you love, then try to say each one <i>exactly</i> like it: same pitch, melody,
+          resonance, weight and phrasing. Each attempt records for exactly as long as the clip and gets scored on eight
+          parts, all weighted the same.
+        </Help>
         <div>
           <h2 className="section-title" style={{ margin: 0 }}>
-            <span aria-hidden>🎭</span> Mimic
+            <Repeat2 size={22} aria-hidden className="section-icon" /> Mimic
           </h2>
-          <p>
-            Add short clips of voices you'd love to sound like, then try to say each one <i>exactly</i> like it — same
-            pitch, melody, resonance, weight and phrasing. Each attempt is recorded for exactly as long as the clip and
-            scored on eight parts, all weighted equally.
-          </p>
+          <p>Copy a voice you love, line by line.</p>
         </div>
         <button className="ntm-go" onClick={() => setEditor({})}>
-          ➕ Add a clip
+          <Plus size={17} aria-hidden /> Add a clip
         </button>
       </section>
 
       {clips && C.length === 0 && (
         <section className="welcome">
-          <h2>How Mimic works 🎭</h2>
+          <h2>How it works</h2>
           <ul>
-            <li>Upload a clip and drag the window over a short line (3–10 seconds is ideal, 30 at most).</li>
-            <li>Type what's said if you like — it's shown as your script while you record.</li>
-            <li>Listen as often as you want, then press Start: 3 · 2 · 1 and speak along with the moving playhead.</li>
-            <li>Recording stops by itself at the clip's length. Compare by ear (play both together!) and by score.</li>
+            <li>Upload a clip and drag the window over one short line (3–10 seconds is best, 30 max).</li>
+            <li>Type what's said if you want. It shows as your script while you record.</li>
+            <li>Listen as much as you like, then hit Start: 3 · 2 · 1, and speak along with the playhead.</li>
+            <li>It stops by itself at the clip's length. Compare by ear (play both together!) and by score.</li>
           </ul>
           <button className="ntm-go" onClick={() => setEditor({})}>
-            ➕ Add your first clip
+            <Plus size={17} aria-hidden /> Add your first clip
           </button>
         </section>
       )}
@@ -185,14 +188,14 @@ export function MimicTab({ apiOk, version, onDataChanged }: { apiOk: boolean; ve
         <section>
           <div className="mg-lib-head">
             <h2 className="section-title" style={{ margin: 0 }}>
-              <span aria-hidden>🎞️</span> Your clips
+              <Film size={22} aria-hidden className="section-icon" /> Clips
             </h2>
             <div className="mg-order" role="group" aria-label="Play order">
               <button className={!shuffle ? "on" : ""} onClick={() => setShuffle(false)}>
                 in order
               </button>
               <button className={shuffle ? "on" : ""} onClick={() => setShuffle(true)}>
-                🔀 shuffle
+                <Shuffle size={14} aria-hidden className="inline-icon" /> shuffle
               </button>
             </div>
           </div>
@@ -230,7 +233,7 @@ export function MimicTab({ apiOk, version, onDataChanged }: { apiOk: boolean; ve
                         </>
                       ) : (
                         <>
-                          <button onClick={() => setEditor({ clip: c })}>✏️ edit</button>
+                          <button onClick={() => setEditor({ clip: c })}>edit</button>
                           <button onClick={() => setConfirmDel(c.id)}>remove</button>
                         </>
                       )}
@@ -239,14 +242,14 @@ export function MimicTab({ apiOk, version, onDataChanged }: { apiOk: boolean; ve
                 );
               })}
           </div>
-          {!clip && <p className="take-hint">👆 pick a clip to play</p>}
+          {!clip && <p className="take-hint">pick a clip to play</p>}
         </section>
       )}
 
       {clip && (
         <section ref={stageRef} className="mg-section">
           <h2 className="section-title">
-            <span aria-hidden>🎙️</span> {clip.name}
+            <Mic size={22} aria-hidden className="section-icon" /> {clip.name}
             {bestHere != null && <span className="lab-date">best {bestHere}</span>}
           </h2>
           <GameStage key={clip.id} clip={clip} onAttempt={onAttempt} />
@@ -256,7 +259,7 @@ export function MimicTab({ apiOk, version, onDataChanged }: { apiOk: boolean; ve
       {clip && shown && (
         <section ref={resultsRef}>
           <h2 className="section-title">
-            <span aria-hidden>📊</span> How close was it?{" "}
+            <ChartColumn size={22} aria-hidden className="section-icon" /> Score{" "}
             <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-soft)" }}>· {timeOf(shown)}</span>
           </h2>
           <Results
@@ -275,7 +278,7 @@ export function MimicTab({ apiOk, version, onDataChanged }: { apiOk: boolean; ve
       {clip && mine.length > 0 && (
         <section>
           <h2 className="section-title">
-            <span aria-hidden>🗂️</span> Attempts at this clip
+            <History size={22} aria-hidden className="section-icon" /> Attempts
           </h2>
           <div className="mg-attempts">
             {mine.map((a) => {
@@ -295,7 +298,11 @@ export function MimicTab({ apiOk, version, onDataChanged }: { apiOk: boolean; ve
                   <span className="mg-att-score">{s?.overall ?? "—"}</span>
                   <Stars n={s?.stars ?? 0} size={14} />
                   <span className="mg-att-time">{timeOf(a)}</span>
-                  {isBest && <span className="mg-best">🏆 best</span>}
+                  {isBest && (
+                    <span className="mg-best">
+                      <Trophy size={13} aria-hidden className="inline-icon" /> best
+                    </span>
+                  )}
                   <span className="rec-del" onClick={(e) => e.stopPropagation()}>
                     {confirmDelAttempt === a.id ? (
                       <>

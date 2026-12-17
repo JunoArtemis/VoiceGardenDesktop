@@ -2,6 +2,7 @@ import type { Recording } from "../types";
 import { F2_ZONES, F3_ZONES, zoneOf, fmt } from "../zones";
 import { FormantGauge } from "./FormantGauge";
 import { Note } from "../annotations/AnnotationsProvider";
+import { Help } from "./Help";
 import type { MetricKey } from "../metrics";
 
 interface ResonanceCardProps {
@@ -25,35 +26,30 @@ export function ResonanceCard({ r, onExpand, neutral = false }: ResonanceCardPro
   if (score >= 1)
     summary = (
       <>
-        ✨ Your resonance <b>leans bright &amp; light</b> — this is the cue that
-        makes a voice read feminine beyond pitch. Lovely!
+        Your resonance <b>leans bright and light</b>. That's the cue that makes a voice read feminine beyond pitch.
+        Lovely.
       </>
     );
   else if (score <= -1)
     summary = (
       <>
-        🌱 Your resonance <b>leans deeper</b> right now — totally workable! This
-        is usually the biggest lever after pitch.
+        Your resonance <b>leans deeper</b> right now. Totally workable, and usually the biggest lever after pitch.
       </>
     );
   else
     summary = (
       <>
-        💫 Your resonance sits in a <b>neutral</b> zone — nudging brightness up
-        will help it read lighter.
+        Your resonance is <b>in the middle</b>. A little more brightness will help it read lighter.
       </>
     );
 
   return (
-    <div className="stat resonance">
-      <p className="res-desc">
-        Formants are {neutral ? "a" : "your"} voice's <b>brightness / vocal-tract size</b>. Think of
-        pitch as <i>which note</i> you sing, and resonance as{" "}
-        <i>the size of the room</i> it echoes in. Higher = a smaller, brighter,
-        lighter space (reads feminine). Measured as the <b>median over your vowel
-        nuclei</b> (the loud, steady cores of syllables) — not every frame — so
-        consonants and glides don't muddy it.
-      </p>
+    <div className="stat resonance has-help">
+      <Help>
+        Formants are {neutral ? "a" : "your"} voice's brightness, set by the size and shape of the throat and mouth.
+        Pitch is <i>which note</i>, resonance is <i>the size of the room</i> it echoes in. Higher = smaller and
+        brighter, which reads feminine. Measured on the steady middle of vowels, so consonants don't muddy it.
+      </Help>
       <FormantGauge
         name="F2"
         desc="main brightness cue"
@@ -80,9 +76,8 @@ export function ResonanceCard({ r, onExpand, neutral = false }: ResonanceCardPro
         </div>
       )}
       <div className="res-f1">
-        ℹ️ <b>F1 = {fmt(f.f1_hz)} Hz.</b> This one mostly reflects which{" "}
-        <i>vowel</i> {neutral ? "is being spoken" : "you're on"} (mouth openness), so it's not a reliable gender
-        cue by itself — shown for completeness.
+        <b>F1 = {fmt(f.f1_hz)} Hz.</b> Mostly says which <i>vowel</i> {neutral ? "is being spoken" : "you're on"}{" "}
+        (how open the mouth is), so it's not much of a gender cue on its own.
       </div>
     </div>
   );

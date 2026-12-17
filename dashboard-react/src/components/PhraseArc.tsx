@@ -1,7 +1,7 @@
 import type { Recording, ReferenceVoice } from "../types";
 import { MASC, FEM, BUTTER, PITCH_ZONES, zoneOf } from "../zones";
 
-// 🌈 The phrase arc: typical pitch at the start, middle and end of your phrases,
+// The phrase arc: typical pitch at the start, middle and end of your phrases,
 // plus where they finally land (the last 150 ms), on the same pitch zones as the
 // Pitch card. Every speaker's phrases fall a little toward the end — that's
 // ordinary English — so what matters is WHERE they land, not THAT they fall.

@@ -80,7 +80,7 @@ def main() -> int:
             print("analyzed:", entry["id"], pitch, entry["formants"]["f2_hz"], entry["weight"]["h1a3c_db"])
             assert 120 < pitch < 260, pitch
             assert entry["register"]["n_phrases"] > 0
-            assert entry["register"].get("v") == 2 and entry["register"]["ending_hz"], entry["register"]
+            assert entry["register"].get("v") == 3 and entry["register"].get("endings_ok_pct") is not None and entry["register"]["ending_hz"], entry["register"]
             # moving the floor re-scores stored takes from their saved pitch frames
             req = urllib.request.Request(f"{base}/api/settings", data=json.dumps({"register_floor": 180}).encode(),
                                          headers={"Content-Type": "application/json"}, method="PUT")
@@ -124,6 +124,22 @@ def main() -> int:
             assert "lab.json" in names and "mimic_attempts.json" in names, names
             assert any(n.startswith("mimic/attempts/") for n in names), names
             print("export ok:", len(names), "files")
+
+            # live: the newest ~0.6 s of PCM in, the same measures out
+            import numpy as np
+            import parselmouth
+            snd = parselmouth.Sound(str(SAMPLE)).convert_to_mono().resample(16000)
+            pcm = (np.clip(snd.values[0][16000:16000 + 9600], -1, 1) * 32767).astype("<i2").tobytes()
+            req = urllib.request.Request(f"{base}/api/live/analyze?sr=16000&step=0.12", data=pcm,
+                                         headers={"Content-Type": "application/octet-stream"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                live = json.load(r)
+            assert live["frames"] and "h1a3c" in live, live
+            print("live ok:", live["f0"], live["f2"], live["h1a3c"])
+            drill = post("/api/drills", {"drill_id": "question", "name": "A real question", "phrase": "ci",
+                                         "score": "77", "result": json.dumps({"score": 77})})
+            assert drill["drill_id"] == "question" and drill["score"] == 77.0, drill
+            print("drill attempt ok")
 
             # sync: start a pool in a plain folder and check the first round lands there
             pool = Path(tmp) / "pool"

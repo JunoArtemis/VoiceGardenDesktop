@@ -62,10 +62,10 @@ export const DRILLS: Record<string, DrillDef> = {
     title: "Little dog pant → speak",
     why: "A small-dog pant shrinks the space in your throat and mouth, which brightens resonance.",
     steps: [
-      "Pant lightly like a tiny excited dog, then a big slow dog — feel the space change.",
+      "Pant lightly like a tiny excited dog, then a big slow dog. Feel the space change.",
       "Go back to the little dog, then try a soft 'yip yip'.",
       "Keep that compact shape and say a short phrase: 'hi there, how are you?'",
-      "Pitch can stay where it is — only the shape changes.",
+      "Pitch can stay where it is. Only the shape changes.",
     ],
     minutes: 3,
     source: "yoxon",
@@ -77,7 +77,7 @@ export const DRILLS: Record<string, DrillDef> = {
     steps: [
       "Pick one phrase and one comfortable pitch.",
       "Say it in a yawny, dark shape, then neutral, then a little brighter, then brighter again.",
-      "Keep the pitch the same on every step — only the 'size' should change.",
+      "Keep the pitch the same on every step. Only the 'size' should change.",
       "Stop on the brightest step that still feels easy, and say a few sentences there.",
     ],
     minutes: 4,
@@ -90,7 +90,7 @@ export const DRILLS: Record<string, DrillDef> = {
     why: "Whispering removes pitch from the picture, so you can hear resonance on its own.",
     steps: [
       "Whisper a word ('who', 'hey') over and over, making it sound smaller and brighter each time.",
-      "It should feel as easy as breathing — no squeezing.",
+      "It should feel as easy as breathing. No squeezing.",
       "Then voice it gently as 'la' or 'wa' while keeping the bright shape.",
     ],
     minutes: 3,
@@ -131,7 +131,7 @@ export const DRILLS: Record<string, DrillDef> = {
     why: "A relaxed yawn-sigh from a higher note shows you what a lighter, thinner fold setting feels like.",
     steps: [
       "Do an easy yawn-sigh downward, starting a bit higher each round.",
-      "Listen for a light, clear tone — not airy, not buzzy.",
+      "Listen for a light, clear tone. Not airy, not buzzy.",
       "Stop well before anything feels tight.",
     ],
     minutes: 2,
@@ -155,7 +155,7 @@ export const DRILLS: Record<string, DrillDef> = {
   "hum-sweet-spot": {
     id: "hum-sweet-spot",
     title: "Find a comfy home note",
-    why: "Many trainers suggest starting around 200 Hz (G3) — high enough to lighten the voice, low enough to stay easy.",
+    why: "Many trainers suggest starting around 200 Hz (G3). High enough to lighten the voice, low enough to stay easy.",
     steps: [
       "Hum a note near G3 (a tuner app helps) and then a little above and below it.",
       "Pick the spot that feels easiest, not the highest one you can reach.",
@@ -172,7 +172,7 @@ export const DRILLS: Record<string, DrillDef> = {
     steps: [
       "Say an anchor phrase such as 'the north wind and the sun had a quarrel'.",
       "Let the melody rise naturally, and notice where it comes back down to.",
-      "Make that 'home' note your target — hesitate slightly before dipping below it.",
+      "Make that 'home' note your target. Hesitate slightly before dipping below it.",
       "Never force it; if it's effortful, move the home note down a touch.",
     ],
     minutes: 4,
@@ -227,7 +227,7 @@ export const DRILLS: Record<string, DrillDef> = {
     steps: [
       "Say 'oh my gosh, no way!', 'that's amazing!', 'ugh, seriously?' like a theatre kid.",
       "Read one paragraph of your passage with the same energy.",
-      "Read it again at half the drama — that's usually the sweet spot.",
+      "Read it again at half the drama. That's usually the sweet spot.",
     ],
     minutes: 3,
     source: "sumian",
@@ -238,7 +238,7 @@ export const DRILLS: Record<string, DrillDef> = {
     title: "Emphasize with pitch, not push",
     why: "Stressing words by going up in pitch (instead of louder and heavier) is lighter and more melodic.",
     steps: [
-      "Say 'I didn't say SHE took it' — stress a different word each time.",
+      "Say 'I didn't say SHE took it'. Stress a different word each time.",
       "Mark the stressed word by lifting the note, keeping volume steady.",
     ],
     minutes: 2,
@@ -250,7 +250,7 @@ export const DRILLS: Record<string, DrillDef> = {
   "hum-into-speech": {
     id: "hum-into-speech",
     title: "Hum into speech",
-    why: "A light, clean hum brings the vocal folds together gently — carrying it into words cuts breathiness.",
+    why: "A light, clean hum brings the vocal folds together gently. Carrying it into words cuts breathiness.",
     steps: [
       "Hum softly on 'mmm' until it feels smooth and buzzy in the lips.",
       "Open straight into a word: 'mmm-many', 'mmm-morning'.",
@@ -267,7 +267,7 @@ export const DRILLS: Record<string, DrillDef> = {
     steps: [
       "Say a phrase normally, then very breathy, then fully clear (no airy noise).",
       "Finish by saying it normally again, keeping the clarity.",
-      "No pushing — clarity should come from closure, not effort.",
+      "No pushing. Clarity should come from closure, not effort.",
     ],
     minutes: 2,
     source: "sumian",
@@ -301,7 +301,7 @@ export const DRILLS: Record<string, DrillDef> = {
   "steady-airflow": {
     id: "steady-airflow",
     title: "Keep air moving to the end",
-    why: "Creak often appears at phrase ends when airflow runs out — a little more air keeps the tone smooth.",
+    why: "Creak often appears at phrase ends when airflow runs out. A little more air keeps the tone smooth.",
     steps: [
       "Take a relaxed breath before each sentence.",
       "Aim to finish the sentence with air still flowing, not squeezed.",
@@ -318,7 +318,7 @@ export const DRILLS: Record<string, DrillDef> = {
     title: "Get louder by brightening",
     why: "Feminine projection tends to come from brightness and airflow rather than adding weight.",
     steps: [
-      "Call 'hey!' across a room in a bright, small-dog shape — not a shout.",
+      "Call 'hey!' across a room in a bright, small-dog shape. Not a shout.",
       "Notice the sound carries without getting heavier.",
       "Read a sentence at that 'across the room' level.",
     ],
@@ -344,8 +344,8 @@ export const DRILLS: Record<string, DrillDef> = {
 /** Gentle health reminders, rotated through the report. */
 export const HEALTH_TIPS: string[] = [
   "Short and often wins: a few 2–5 minute sessions spread through the day beat one long slog.",
-  "If anything feels tight, scratchy or tired, stop for the day — strain undoes progress.",
+  "If anything feels tight, scratchy or tired, stop for the day. Strain undoes progress.",
   "Sip water while you practice and give your voice quiet time after a long session.",
   "Record the same passage on the same mic each time so your takes compare fairly.",
-  "Listen back to your takes and to voices you love — your ears are the real judge.",
+  "Listen back to your takes and to voices you love. Your ears are the real judge.",
 ];

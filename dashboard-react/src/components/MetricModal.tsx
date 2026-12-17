@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FiVolume2 } from "react-icons/fi";
+import { Headphones, Volume2, X } from "lucide-react";
 import type { Recording, ReferenceVoice, TargetVoice } from "../types";
 import type { MetricDef } from "../metrics";
 import { MASC, FEM, fmt } from "../zones";
@@ -222,7 +222,7 @@ export function MetricModal({
         onClick={(e) => e.stopPropagation()}
       >
         <button className="mm-close" onClick={onClose} aria-label="close">
-          ✕
+          <X size={18} aria-hidden />
         </button>
 
         <div className="mm-head">
@@ -270,7 +270,7 @@ export function MetricModal({
                 }
                 title={`take ${t.label} · ${fmt(
                   Math.round(t.v * 10) / 10,
-                )}${metric.unit}${t.audio ? " · 🔊 click to hear it" : ""}`}
+                )}${metric.unit}${t.audio ? " · click to hear it" : ""}`}
               >
                 {/* dashed guide from this dot straight down to the bar */}
                 <span
@@ -279,7 +279,7 @@ export function MetricModal({
                 />
                 <span className="mm-take-dot">
                   {t.audio && (
-                    <FiVolume2 className="mm-spk" aria-hidden="true" />
+                    <Volume2 className="mm-spk" aria-hidden="true" />
                   )}
                 </span>
                 <span className="mm-take-label">{t.label}</span>
@@ -340,12 +340,12 @@ export function MetricModal({
                       : undefined
                   }
                   title={`${t.label} · ${fmt(Math.round(t.v))}${metric.unit}${
-                    t.audio ? " · 🔊 click to hear it" : ""
+                    t.audio ? " · click to hear it" : ""
                   }`}
                 >
                   <span className="mm-ref-stem" />
                   {t.audio && (
-                    <FiVolume2 className="mm-ref-spk" aria-hidden="true" />
+                    <Volume2 className="mm-ref-spk" aria-hidden="true" />
                   )}
                 </div>
               ))}
@@ -362,7 +362,7 @@ export function MetricModal({
                   onClick={t.audio ? () => play(t) : undefined}
                   role={t.audio ? "button" : undefined}
                   tabIndex={t.audio ? 0 : undefined}
-                  title={`🎯 ${t.label} · ${fmt(Math.round(t.v * 10) / 10)}${metric.unit}${t.audio ? " · 🔊 click to hear it" : ""}`}
+                  title={`target: ${t.label} · ${fmt(Math.round(t.v * 10) / 10)}${metric.unit}${t.audio ? " · click to hear it" : ""}`}
                   aria-label={`Target voice ${t.label}`}
                 >
                   <span className="mm-tgt-mark" />
@@ -389,13 +389,15 @@ export function MetricModal({
         {selected && (
           <div className="mm-player">
             <div className="mm-player-head">
-              <span className="mm-player-title">🎧 {selected.title}</span>
+              <span className="mm-player-title">
+                <Headphones size={14} aria-hidden className="inline-icon" /> {selected.title}
+              </span>
               <button
                 className="mm-player-close"
                 onClick={() => setSelected(null)}
                 aria-label="close player"
               >
-                ✕
+                <X size={18} aria-hidden />
               </button>
             </div>
             <WaveformPlayer
@@ -407,7 +409,7 @@ export function MetricModal({
         )}
 
         <div className="mm-hear">
-          <FiVolume2 className="mm-hear-icon" aria-hidden="true" />
+          <Volume2 className="mm-hear-icon" aria-hidden="true" />
           <span>
             click any <b>dot</b> or <b>tick</b> to hear that voice
           </span>

@@ -1,5 +1,6 @@
 import type { Recording } from "../types";
 import { fmt } from "../zones";
+import { BookOpen } from "lucide-react";
 import { WaveformPlayer } from "./WaveformPlayer";
 
 export function RecordingCard({ r }: { r: Recording }) {
@@ -42,10 +43,14 @@ export function RecordingCard({ r }: { r: Recording }) {
           <span>HNR dB</span>
         </div>
       </div>
-      {r.note && <div className="note">📝 {r.note}</div>}
+      {r.note && <div className="note">{r.note}</div>}
       {(r.passage_name || r.original) && (
         <div className="rec-meta">
-          {r.passage_name && <span>📖 {r.passage_name}</span>}
+          {r.passage_name && (
+          <span>
+            <BookOpen size={13} aria-hidden className="inline-icon" /> {r.passage_name}
+          </span>
+        )}
           {r.original && (
             <a
               href={`${import.meta.env.BASE_URL}${r.original}`}

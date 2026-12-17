@@ -1,7 +1,7 @@
 // Thin client for the local Voice Garden server (server.py). When the app runs
 // as plain static files (no server), `health()` fails and the UI hides the
 // "add a take" features instead of breaking.
-import type { ConvoAnswer, ClaudeAnalysis, RecordingDetail, LabEntry, MimicAttempt, MimicClip, Passage, Recording, Settings, TargetVoice } from "./types";
+import type { DrillAttempt, ConvoAnswer, ClaudeAnalysis, RecordingDetail, LabEntry, MimicAttempt, MimicClip, Passage, Recording, Settings, TargetVoice } from "./types";
 
 const base = () => `${import.meta.env.BASE_URL}api`;
 
@@ -121,6 +121,7 @@ export interface ImportResult {
   added_clips?: number;
   added_attempts?: number;
   added_answers?: number;
+  added_drills?: number;
   skipped: number;
   backup: string | null;
 }
@@ -404,3 +405,39 @@ export const resolveSyncHeld = (action: "apply" | "restore") =>
   sendJson("POST", `${base()}/sync/held`, { action }).then((r) => json<SyncStatus>(r));
 export const renameSyncDevice = (name: string) =>
   sendJson("PUT", `${base()}/sync/device`, { name }).then((r) => json<SyncStatus>(r));
+
+// ---------------------------------------------------------------- Live tab
+export interface LiveResult {
+  dur: number;
+  frames: { dt: number; f0: number | null; db: number | null }[];
+  f0: number | null;
+  f1: number | null;
+  f2: number | null;
+  f3: number | null;
+  h1a3c: number | null;
+  db: number | null;
+  voiced: boolean;
+}
+export const liveAnalyze = (pcm: Int16Array, sr: number, step: number, refDb: number | null) =>
+  fetch(`${base()}/live/analyze?sr=${sr}&step=${step.toFixed(3)}${refDb != null ? `&ref_db=${refDb.toFixed(1)}` : ""}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength) as ArrayBuffer,
+  }).then((r) => json<LiveResult>(r));
+
+export const listDrills = () => fetch(`${base()}/drills`, { cache: "no-store" }).then((r) => json<DrillAttempt[]>(r));
+export function uploadDrill(
+  file: Blob,
+  filename: string,
+  f: { drill_id: string; name: string; phrase: string; score: number; result: object },
+): Promise<DrillAttempt> {
+  const fd = new FormData();
+  fd.append("file", file, filename);
+  fd.append("drill_id", f.drill_id);
+  fd.append("name", f.name);
+  fd.append("phrase", f.phrase);
+  fd.append("score", String(f.score));
+  fd.append("result", JSON.stringify(f.result));
+  return fetch(`${base()}/drills`, { method: "POST", body: fd }).then((r) => json<DrillAttempt>(r));
+}
+export const deleteDrill = (id: number) => sendJson("DELETE", `${base()}/drills/${id}`).then((r) => json<unknown>(r));

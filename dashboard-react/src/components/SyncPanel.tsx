@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { CircleCheck, Laptop, RefreshCw } from "lucide-react";
 import * as api from "../api";
+import { Help } from "./Help";
 
-// 🔄 Sync between your own computers through a folder Syncthing shares.
+// Sync between your own computers through a folder Syncthing shares.
 // Off until set up; every person's pool is private to the folder they share.
 
 declare global {
@@ -35,11 +37,11 @@ const folderNote = (f: api.SyncthingFolder) =>
   f.paused
     ? "paused in Syncthing"
     : f.type === "receiveonly"
-      ? "receive-only — changes made here won't be sent"
+      ? "receive-only, so changes here won't be sent"
       : f.type === "sendonly"
-        ? "send-only — changes from your other computers won't arrive"
+        ? "send-only, so changes from your other computers won't arrive"
         : f.type === "receiveencrypted"
-          ? "encrypted untrusted folder — can't be used"
+          ? "encrypted untrusted folder, can't be used"
           : f.shared_with === 0
             ? "not shared with another computer yet"
             : `shared with ${f.shared_with} other computer${f.shared_with === 1 ? "" : "s"}`;
@@ -118,7 +120,7 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
         ok: true,
         text:
           mode === "create"
-            ? "Pool started — your garden is being copied into the shared folder. Now join it from your other computers."
+            ? "Pool started. Your garden is being copied into the shared folder. Now join it from your other computers."
             : `Joined “${r.pool?.name}”. Your garden is being combined with the pool${r.backup ? " (a backup was made first)" : ""}.`,
       });
       onChanged();
@@ -157,7 +159,9 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
     return (
       <div className="dp-card sy">
         <div className="dp-head">
-          <h4>🔄 Sync between your computers</h4>
+          <h4>
+            <RefreshCw size={16} aria-hidden className="inline-icon" /> Sync
+          </h4>
           <span className={`sy-state sy-${state.dot}`}>
             <i aria-hidden /> {state.text}
           </span>
@@ -219,7 +223,7 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
         {st.waiting > 0 && (
           <p className="cap">
             {st.waiting} change{st.waiting === 1 ? " is" : "s are"} waiting for {st.waiting === 1 ? "its" : "their"} audio
-            to finish arriving through Syncthing — {st.waiting === 1 ? "it lands" : "they land"} automatically.
+            to finish arriving through Syncthing. {st.waiting === 1 ? "It lands" : "They land"} on its own.
           </p>
         )}
 
@@ -228,7 +232,7 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
             {st.devices.map((d) => (
               <tr key={d.id} className={d.left ? "sy-left" : undefined}>
                 <td>
-                  💻 <b>{d.name}</b>
+                  <Laptop size={14} aria-hidden className="inline-icon" /> <b>{d.name}</b>
                   {d.me && <span className="cap"> (this computer)</span>}
                 </td>
                 <td className="dp-why">
@@ -275,9 +279,8 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
         </div>
         {msg && <p className={msg.ok ? "dp-ok" : "ntm-err"}>{msg.text}</p>}
         <p className="cap dp-note">
-          Changes travel within about half a minute while Voice Garden is open and Syncthing is running on both
-          computers. Only new recordings and changes are sent. Things removed on one computer go to “recently
-          removed” on the others, so nothing is lost by accident.
+          Changes show up within about half a minute while Voice Garden and Syncthing run on both computers. Anything
+          removed on one goes to “Recently removed” on the others, so nothing gets lost by accident.
         </p>
       </div>
     );
@@ -287,17 +290,16 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
   const folders = stFolders?.folders ?? [];
   const usable = (f: api.SyncthingFolder) => f.type !== "receiveencrypted";
   return (
-    <div className="dp-card sy">
-      <h4>🔄 Sync between your computers</h4>
-      <p>
-        Keep the same garden on all your computers. Voice Garden writes your changes into a folder that{" "}
-        <b>Syncthing</b> shares between <i>your own</i> computers. There's no server or account, and your recordings
-        only travel between your machines.
-      </p>
-      <p className="cap">
-        Your pool is private: it only exists in the folder you share. Anyone else who installs Voice Garden starts with
-        sync off and would make their own pool.
-      </p>
+    <div className="dp-card sy has-help">
+      <Help>
+        Voice Garden writes your changes into a folder that Syncthing shares between your own computers. No server, no
+        account. Your pool is private: it only exists in the folder you share, so anyone else who installs Voice Garden
+        starts with sync off and makes their own.
+      </Help>
+      <h4>
+        <RefreshCw size={16} aria-hidden className="inline-icon" /> Sync
+      </h4>
+      <p>Keep the same garden on all your computers, through Syncthing.</p>
 
       {mode === null && (
         <>
@@ -357,7 +359,7 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
             </div>
           )}
           {stFolders && !stFolders.found && (
-            <p className="cap">Couldn't find Syncthing's settings on this computer — choose the folder yourself.</p>
+            <p className="cap">Couldn't find Syncthing's settings here, so pick the folder yourself.</p>
           )}
           <div className="sy-pick">
             {window.voiceGardenDesktop && (
@@ -380,7 +382,9 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
               {info.error && <p className="ntm-err">{info.error}</p>}
               {!info.writable && <p className="ntm-err">Voice Garden can't write to this folder.</p>}
               {info.syncthing_folder ? (
-                <p className="cap">✓ Inside the Syncthing folder {info.syncthing_folder}</p>
+                <p className="cap">
+                  <CircleCheck size={13} aria-hidden className="inline-icon" /> Inside the Syncthing folder {info.syncthing_folder}
+                </p>
               ) : (
                 <p className="sy-warn">
                   This folder doesn't look like it's shared by Syncthing (no <code>.stfolder</code> marker). It still
@@ -411,7 +415,7 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
                       computers: {info.pool.devices.map((d) => d.name + (d.left ? " (left)" : "")).join(", ")}
                     </div>
                   )}
-                  {info.pool.too_new && <p className="ntm-err">Made by a newer Voice Garden — update this app first.</p>}
+                  {info.pool.too_new && <p className="ntm-err">Made by a newer Voice Garden. Update this app first.</p>}
                 </div>
               )}
             </div>
