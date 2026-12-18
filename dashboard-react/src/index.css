@@ -4028,3 +4028,27 @@ td.chg.worse {
   .tabbar::-webkit-scrollbar { display: none; }
   .tabbar button { padding: 7px 11px; font-size: 13px; flex: none; }
 }
+
+/* Live · Float (pitch floating) */
+.fl-controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 8px 0 6px; padding-right: 24px; }
+.fl-modes button { padding: 6px 14px; }
+.fl-modes button:disabled { cursor: default; }
+.fl-field { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-soft); }
+.fl-field select, .fl-hz input { border: 1.5px solid var(--lav-soft); border-radius: 9px; padding: 4px 6px; font: inherit; font-size: 13px; color: var(--ink); background: #fff; }
+.fl-hz { display: inline-flex; align-items: center; gap: 3px; }
+.fl-hz input { width: 64px; }
+.fl-hz button { border: 0; background: var(--lav-bg); color: var(--ink); border-radius: 7px; width: 24px; height: 26px; display: grid; place-items: center; cursor: pointer; }
+.fl-hz small { font-size: 12px; color: var(--ink-soft); min-width: 62px; }
+.fl-vol input { width: 110px; accent-color: #d77fb3; }
+.fl-now { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; margin-top: 6px; }
+.fl-tone { display: grid; line-height: 1.15; }
+.fl-tone b { font-size: 24px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.fl-note { font-size: 12.5px; color: #8a6aa8; font-weight: 700; }
+.fl-acts { margin: 0; }
+.fl-ramp { height: 6px; border-radius: 999px; background: var(--lav-bg); margin-top: 10px; overflow: hidden; }
+.fl-ramp span { display: block; height: 100%; background: linear-gradient(90deg, var(--lav), var(--pink)); transition: width 0.3s linear; }
+.lv-float { height: 210px; }
+.fl-read-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-right: 26px; }
+.fl-read-head select { border: 1.5px solid var(--lav-soft); border-radius: 9px; padding: 4px 8px; font: inherit; font-size: 13px; color: var(--ink); background: #fff; max-width: 100%; }
+.fl-passage { font-size: 18px; line-height: 1.75; color: var(--ink); margin: 10px 0 0; white-space: pre-wrap; max-height: 460px; overflow-y: auto; }
+.fl-passage.big { font-size: 24px; line-height: 1.8; }

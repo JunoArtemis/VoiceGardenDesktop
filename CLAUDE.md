@@ -509,6 +509,13 @@ The app no longer *needs* an agent. Pieces:
     center pitch; scored on shape (level offset removed, closeness 100·2^-(rmse/2.5)²);
     the hummed example is a filtered triangle wave. Attempts are saved (with audio) to
     the `drill` collection (`drills.json`, `drills/`), which syncs and exports like the rest.
+  - **Float (v0.10.1):** pitch floating / naturalisation from Sumi's PIPM. A soft tone
+    (`tone.ts`, filtered triangle, continuous or a reminder every few s) holds, ramps
+    (exponential glide start → target over N minutes, pausable) or steps (½/1/2
+    semitones, by button or automatically every N s). Read a passage (the passages list)
+    or talk; the trace shows pitch over the tone band, "Landings" compares where each
+    phrase comes to rest (last 150 ms, creaky tail ignored) with the tone (±1 st = on the
+    base), and F2 / weight are compared with the first minute of the session.
   - **Habits:** melody spread (creak dips excluded), phrase endings (relative, see
     below), onset rise time (experimental), /s/ brightness from an FFT of fricative-like
     blocks at the native rate (experimental, needs ≥32 kHz).

@@ -1,17 +1,19 @@
-import { AudioLines, Gauge, Mic, MicOff, Music } from "lucide-react";
+import { Anchor, AudioLines, Gauge, Mic, MicOff, Music } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Help } from "../components/Help";
 import { micErrorText } from "../mic";
 import type { Recording, ReferenceVoice, TargetVoice } from "../types";
 import { LiveEngine } from "./engine";
+import { Float } from "./Float";
 import { Habits } from "./Habits";
 import { Intonation } from "./Intonation";
 import { Meters } from "./Meters";
 import { makeBaseline } from "./shared";
 
-type Mode = "meters" | "drills" | "habits";
+type Mode = "meters" | "float" | "drills" | "habits";
 const MODES: { key: Mode; label: string; Icon: typeof Gauge }[] = [
   { key: "meters", label: "Meters", Icon: Gauge },
+  { key: "float", label: "Float", Icon: Anchor },
   { key: "drills", label: "Intonation", Icon: Music },
   { key: "habits", label: "Habits", Icon: AudioLines },
 ];
@@ -33,7 +35,7 @@ export function LiveTab({
   const [mode, setMode] = useState<Mode>(() => {
     try {
       const m = localStorage.getItem(MODE_KEY);
-      if (m === "meters" || m === "drills" || m === "habits") return m;
+      if (m === "meters" || m === "float" || m === "drills" || m === "habits") return m;
     } catch {
       /* no storage */
     }
@@ -122,9 +124,10 @@ export function LiveTab({
       </div>
       {err && <p className="ntm-err">{err}</p>}
       {engine?.error && <p className="ntm-err">Live analysis isn't answering ({engine.error}).</p>}
-      {!engine && mode !== "drills" && <p className="lv-hint">Start the mic and talk, read or hold a vowel.</p>}
+      {!engine && mode !== "drills" && mode !== "float" && <p className="lv-hint">Start the mic and talk, read or hold a vowel.</p>}
 
       {mode === "meters" && <Meters engine={engine} base={base} floor={floor} />}
+      {mode === "float" && <Float engine={engine} ensureMic={start} base={base} apiOk={apiOk} />}
       {mode === "drills" && <Intonation engine={engine} ensureMic={start} base={base} apiOk={apiOk} />}
       {mode === "habits" && <Habits engine={engine} base={base} floor={floor} />}
     </div>
