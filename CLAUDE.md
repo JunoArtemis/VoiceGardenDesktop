@@ -492,6 +492,10 @@ The app no longer *needs* an agent. Pieces:
   - Joining adopts the pool's uid for an identical but never-synced local recording/text
     (no doubles); synced items are never merged. Items that vanish and come back without a
     uid (restoring a pre-sync backup) are re-recognized by fingerprint (`fp` in state).
+  - After an app update the engine re-reads every pool log from the start (`state.read_with`
+    holds the version that last read them): an older version validates ops against its own
+    KINDS / SYNCED_SETTINGS and moves its offsets past ones it doesn't know, so without this
+    a computer that updates late would never receive e.g. drill attempts or the practice log.
   - Per-computer state lives in `<data>/sync/` (not exported). Claude/STT settings stay
     local. The server nudges a round 3 s after any data-changing API call; otherwise every
     20 s. `scripts/test_sync.py` simulates several computers sharing one folder.

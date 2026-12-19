@@ -595,6 +595,14 @@ class SyncEngine:
         for sub in ("log", "blobs", "devices"):
             (root / sub).mkdir(parents=True, exist_ok=True)
         self.warnings = []
+        # After an update, read every log again from the start: an older version skipped
+        # changes it didn't understand yet (new kinds like drills or the practice log, new
+        # synced settings) and moved past them. Changes are idempotent, so this only
+        # picks up what was missed.
+        ver = str(self.app_version())
+        if st.get("read_with") != ver:
+            st["offsets"] = {}
+            st["read_with"] = ver
         if st["initial_done"]:
             self._export(root)  # stamp local edits first, so a newer local edit wins
             self._import(root)

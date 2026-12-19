@@ -357,6 +357,29 @@ def main() -> None:
         assert a.store.items("log")[0]["dur_s"] == 720
         print("✓ practice log (no audio) and goals sync")
 
+        # --- an older version skipped changes it didn't know; updating picks them up
+        items = a.store.items("log")
+        items.append({"id": max(i["id"] for i in items) + 1, "kind": "checkin", "name": "Check-in",
+                      "date": "2026-12-02", "dur_s": 0, "data": {"feel": 4}})
+        a.store.save_items("log", items)
+        rounds(a)
+        n_before = len(b.store.items("log"))
+        real_valid = vsync.SyncEngine._valid
+        vsync.SyncEngine._valid = staticmethod(lambda op: real_valid(op) and op.get("kind") != "log")
+        try:
+            rounds(b)  # the "old" b reads past the new log entry without applying it
+        finally:
+            vsync.SyncEngine._valid = staticmethod(real_valid)
+        assert len(b.store.items("log")) == n_before
+        rounds(b)
+        assert len(b.store.items("log")) == n_before, "same version must not re-read"
+        b.eng.app_version = lambda: "test-updated"
+        rounds(b)
+        assert len(b.store.items("log")) == n_before + 1, "update didn't pick up skipped changes"
+        rounds(a, b, c)
+        same(a, b, c)
+        print("✓ after an update, changes an older version skipped arrive")
+
         # --- quiet when nothing changes: no new history is written
         root = Path(a.eng.state["pool_root"])
         sizes = {p.name: p.stat().st_size for p in (root / "log").glob("*.jsonl")}
