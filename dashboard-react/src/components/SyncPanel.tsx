@@ -1,3 +1,4 @@
+import "../desktop";
 import { useCallback, useEffect, useState } from "react";
 import { CircleCheck, Laptop, RefreshCw } from "lucide-react";
 import * as api from "../api";
@@ -6,11 +7,6 @@ import { Help } from "./Help";
 // Sync between your own computers through a folder Syncthing shares.
 // Off until set up; every person's pool is private to the folder they share.
 
-declare global {
-  interface Window {
-    voiceGardenDesktop?: { pickFolder: (opts?: { title?: string; defaultPath?: string }) => Promise<string | null> };
-  }
-}
 
 const ago = (iso: string | null | undefined) => {
   if (!iso) return "never";

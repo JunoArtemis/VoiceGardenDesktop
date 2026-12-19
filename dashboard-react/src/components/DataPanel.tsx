@@ -32,6 +32,7 @@ const TRASH_KIND: Record<string, string> = {
   attempt: "mimic attempt",
   answer: "conversation answer",
   drill: "intonation drill attempt",
+  log: "practice log entry",
 };
 
 export function DataPanel({ onChanged, version }: { onChanged: () => void; version: number }) {

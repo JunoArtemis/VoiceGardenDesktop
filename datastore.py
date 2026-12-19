@@ -36,12 +36,15 @@ APP_ID = "voice-garden"
 #   attempt  — the user's recorded attempts at those clips (clip_id links them)
 #   answer   — Conversation-tab answers (session_id groups one session's turns)
 #   drill    — Live tab intonation-drill attempts (drill_id says which drill)
+#   log      — practice log: routines, live practice, check-ins, everyday-monitor
+#              day summaries (no audio; feeds the Today calendar)
 COLLECTIONS = {
     "lab": ("lab.json", "lab/"),
     "clip": ("mimic_clips.json", "mimic/clips/"),
     "attempt": ("mimic_attempts.json", "mimic/attempts/"),
     "answer": ("convo_answers.json", "convo/answers/"),
     "drill": ("drills.json", "drills/"),
+    "log": ("practice_log.json", "log/"),
 }
 JSON_FILES = (
     "recordings.json", "targets.json", "settings.json", "passages.json",
@@ -402,17 +405,22 @@ class DataStore:
         self.save_passages(ps)
         # analysis history + game clips (+ their attempts, re-linked to new clip ids)
         clip_ids: dict[int, int] = {}
-        added_k = {"lab": 0, "clip": 0, "attempt": 0, "answer": 0, "drill": 0}
-        for kind in ("lab", "clip", "attempt", "answer", "drill"):
+        added_k = {"lab": 0, "clip": 0, "attempt": 0, "answer": 0, "drill": 0, "log": 0}
+        for kind in ("lab", "clip", "attempt", "answer", "drill", "log"):
             items = self.items(kind)
-            seen_k = {fp for i in items if (fp := self._fingerprint(self.data, i))}
+            # entries without audio (the practice log) are matched by sync id, or by what they say
+            def log_key(e: dict) -> str:
+                return (f"uid:{e['uid']}" if e.get("uid") else
+                        "log:" + json.dumps([e.get("kind"), e.get("date"), e.get("name"), e.get("created_at"),
+                                             e.get("device")], sort_keys=True))
+            seen_k = {fp for i in items if (fp := self._fingerprint(self.data, i) or (log_key(i) if kind == "log" else None))}
             next_k = max((i["id"] for i in items), default=0) + 1
             for e in read_json(src / COLLECTIONS[kind][0], []):
                 if kind == "attempt":
                     if e.get("clip_id") not in clip_ids:
                         continue
                     e = dict(e, clip_id=clip_ids[e["clip_id"]])
-                fp = self._fingerprint(src, e)
+                fp = self._fingerprint(src, e) or (log_key(e) if kind == "log" else None)
                 if fp and fp in seen_k:
                     if kind == "clip":  # same clip already here: map onto it
                         clip_ids[e["id"]] = next(
@@ -428,7 +436,8 @@ class DataStore:
             self.save_items(kind, items)
         return {"added_recordings": added_r, "added_targets": added_t, "added_lab": added_k["lab"],
                 "added_clips": added_k["clip"], "added_attempts": added_k["attempt"],
-                "added_answers": added_k["answer"], "added_drills": added_k["drill"], "skipped": skipped}
+                "added_answers": added_k["answer"], "added_drills": added_k["drill"],
+                "added_log": added_k["log"], "skipped": skipped}
 
     # --------------------------------------------------------------- trash ---
     def _move_files(self, entry: dict, box: Path) -> None:

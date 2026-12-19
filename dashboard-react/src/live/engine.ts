@@ -153,6 +153,17 @@ export class LiveEngine {
   private recChunks: Blob[] = [];
   private listeners = new Set<() => void>();
   private fails = 0;
+  private everyMs: number;
+  private quietDb: number | null;
+  /** windows skipped as silence (monitor mode) */
+  skipped = 0;
+
+  /** everyMs: how often to analyze (the window is 0.6 s, so ≤600 covers everything).
+   *  quietDb: skip windows quieter than this (dBFS), so a silent room costs nothing. */
+  constructor(opts: { everyMs?: number; quietDb?: number } = {}) {
+    this.everyMs = opts.everyMs ?? SEND_EVERY_MS;
+    this.quietDb = opts.quietDb ?? null;
+  }
 
   get now(): number {
     return this.samplesIn / this.sr;
@@ -184,7 +195,7 @@ export class LiveEngine {
     const mute = this.ctx.createGain();
     mute.gain.value = 0;
     this.node.connect(mute).connect(this.ctx.destination);
-    this.timer = window.setInterval(() => this.send(), SEND_EVERY_MS);
+    this.timer = window.setInterval(() => this.send(), this.everyMs);
   }
 
   close(): void {
@@ -332,6 +343,20 @@ export class LiveEngine {
     for (let i = 0; i < n; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(win[i] * 32767)));
     const endT = this.outTotal / OUT_SR;
     const step = Math.min(0.6, Math.max(0.03, endT - this.lastSentT));
+    if (this.quietDb != null) {
+      let ss = 0;
+      for (let i = 0; i < n; i++) ss += win[i] * win[i];
+      const dbfs = 10 * Math.log10(ss / n + 1e-12);
+      if (dbfs < this.quietDb) {
+        this.lastSentT = endT;
+        this.latestT = Math.max(this.latestT, endT);
+        this.skipped++;
+        this.snaps.push({ t: endT, f0: null, f1: null, f2: null, f3: null, h1a3c: null, db: null, voiced: false });
+        this.trim();
+        this.listeners.forEach((fn) => fn());
+        return;
+      }
+    }
     this.inflight = true;
     try {
       let ref: number | null = null;
@@ -355,6 +380,22 @@ export class LiveEngine {
   }
 
   // ------------------------------------------------------------- readings ---
+  /** Trimmed mean (middle 60%) over the last `secs` of voiced snapshots: steadier than
+   *  the median for slow meters like weight. */
+  steady(field: "f2" | "h1a3c", secs: number, minN = 3): number | null {
+    const cut = this.latestT - secs;
+    const xs: number[] = [];
+    for (let i = this.snaps.length - 1; i >= 0 && this.snaps[i].t >= cut; i--) {
+      const v = this.snaps[i][field];
+      if (v != null && this.snaps[i].voiced) xs.push(v);
+    }
+    if (xs.length < minN) return null;
+    xs.sort((a, b) => a - b);
+    const lo = Math.floor(xs.length * 0.2);
+    const mid = xs.slice(lo, Math.max(lo + 1, xs.length - lo));
+    return mid.reduce((a, b) => a + b, 0) / mid.length;
+  }
+
   /** Median of a snapshot field over the last `secs` (voiced snapshots only). */
   recent(field: "f0" | "f1" | "f2" | "f3" | "h1a3c" | "db", secs: number, minN = 1): number | null {
     const cut = this.latestT - secs;

@@ -1,19 +1,20 @@
-import { Anchor, AudioLines, Gauge, Mic, MicOff, Music } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Anchor, AudioLines, Crosshair, Gauge, Mic, MicOff, Music } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { Help } from "../components/Help";
-import { micErrorText } from "../mic";
 import type { Recording, ReferenceVoice, TargetVoice } from "../types";
-import { LiveEngine } from "./engine";
+import { useLiveMic } from "./useLiveMic";
+import { Targets } from "./Targets";
 import { Float } from "./Float";
 import { Habits } from "./Habits";
 import { Intonation } from "./Intonation";
 import { Meters } from "./Meters";
 import { makeBaseline } from "./shared";
 
-type Mode = "meters" | "float" | "drills" | "habits";
+type Mode = "meters" | "float" | "targets" | "drills" | "habits";
 const MODES: { key: Mode; label: string; Icon: typeof Gauge }[] = [
   { key: "meters", label: "Meters", Icon: Gauge },
   { key: "float", label: "Float", Icon: Anchor },
+  { key: "targets", label: "Targets", Icon: Crosshair },
   { key: "drills", label: "Intonation", Icon: Music },
   { key: "habits", label: "Habits", Icon: AudioLines },
 ];
@@ -35,16 +36,13 @@ export function LiveTab({
   const [mode, setMode] = useState<Mode>(() => {
     try {
       const m = localStorage.getItem(MODE_KEY);
-      if (m === "meters" || m === "float" || m === "drills" || m === "habits") return m;
+      if (MODES.some((x) => x.key === m)) return m as Mode;
     } catch {
       /* no storage */
     }
     return "meters";
   });
-  const [engine, setEngine] = useState<LiveEngine | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [starting, setStarting] = useState(false);
-  const engRef = useRef<LiveEngine | null>(null);
+  const { engine, err, starting, start, stop } = useLiveMic();
   const base = useMemo(() => makeBaseline(takes, references, targets), [takes, references, targets]);
 
   useEffect(() => {
@@ -54,38 +52,6 @@ export function LiveTab({
       /* no storage */
     }
   }, [mode]);
-
-  const start = useCallback(async (): Promise<LiveEngine | null> => {
-    if (engRef.current) return engRef.current;
-    setStarting(true);
-    setErr(null);
-    const e = new LiveEngine();
-    try {
-      await e.open();
-      engRef.current = e;
-      setEngine(e);
-      return e;
-    } catch (x) {
-      e.close();
-      setErr(micErrorText(x));
-      return null;
-    } finally {
-      setStarting(false);
-    }
-  }, []);
-  const stop = useCallback(() => {
-    engRef.current?.close();
-    engRef.current = null;
-    setEngine(null);
-  }, []);
-  useEffect(() => stop, [stop]);
-  // surface a server that stopped answering
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if (!engine) return;
-    const t = window.setInterval(() => setTick((x) => x + 1), 1000);
-    return () => window.clearInterval(t);
-  }, [engine]);
 
   if (!apiOk)
     return (
@@ -124,10 +90,11 @@ export function LiveTab({
       </div>
       {err && <p className="ntm-err">{err}</p>}
       {engine?.error && <p className="ntm-err">Live analysis isn't answering ({engine.error}).</p>}
-      {!engine && mode !== "drills" && mode !== "float" && <p className="lv-hint">Start the mic and talk, read or hold a vowel.</p>}
+      {!engine && (mode === "meters" || mode === "habits") && <p className="lv-hint">Start the mic and talk, read or hold a vowel.</p>}
 
       {mode === "meters" && <Meters engine={engine} base={base} floor={floor} />}
       {mode === "float" && <Float engine={engine} ensureMic={start} base={base} apiOk={apiOk} />}
+      {mode === "targets" && <Targets engine={engine} ensureMic={start} base={base} apiOk={apiOk} />}
       {mode === "drills" && <Intonation engine={engine} ensureMic={start} base={base} apiOk={apiOk} />}
       {mode === "habits" && <Habits engine={engine} base={base} floor={floor} />}
     </div>

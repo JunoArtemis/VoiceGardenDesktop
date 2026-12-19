@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 import uuid
 import zipfile
@@ -140,6 +141,31 @@ def main() -> int:
                                          "score": "77", "result": json.dumps({"score": 77})})
             assert drill["drill_id"] == "question" and drill["score"] == 77.0, drill
             print("drill attempt ok")
+
+            # practice log: routines, check-ins, one everyday-monitor row per computer per day
+            def jreq(method: str, url: str, data: dict | None = None):
+                req = urllib.request.Request(f"{base}{url}", data=json.dumps(data).encode() if data is not None else None,
+                                             headers={"Content-Type": "application/json"}, method=method)
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    return json.load(r)
+            r1 = jreq("POST", "/api/log", {"kind": "routine", "name": "Daily", "date": "2026-12-01", "dur_s": 600,
+                                           "data": {"routine": "daily", "daily": True}})
+            jreq("POST", "/api/log", {"kind": "checkin", "name": "Check-in", "data": {"feel": 4, "tags": ["calm"]}})
+            m1 = jreq("PUT", "/api/log/monitor/2026-12-01", {"dur_s": 300, "data": {"speak_s": 300}, "device": "ci"})
+            m2 = jreq("PUT", "/api/log/monitor/2026-12-01", {"dur_s": 420, "data": {"speak_s": 420}, "device": "ci"})
+            assert m1["id"] == m2["id"] and m2["dur_s"] == 420, (m1, m2)
+            log = jreq("GET", "/api/log")
+            assert len(log) == 3 and r1["data"]["daily"] is True, log
+            try:
+                jreq("POST", "/api/log", {"kind": "nope", "name": "x"})
+                raise AssertionError("bad kind accepted")
+            except urllib.error.HTTPError as e:
+                assert e.code == 400
+            jreq("PUT", "/api/settings", {"goals": [{"id": "g1", "kind": "days", "target": 5, "created": "2026-12-01"}],
+                                          "reminder_time": "19:30"})
+            st = jreq("GET", "/api/settings")
+            assert st["goals"][0]["target"] == 5 and st["reminder_time"] == "19:30", st
+            print("practice log ok")
 
             # sync: start a pool in a plain folder and check the first round lands there
             pool = Path(tmp) / "pool"

@@ -177,6 +177,42 @@ export interface Settings {
   claude_cli_model?: string;
   stt_enabled?: boolean;
   convo_custom_prompts?: string[];
+  /** Today tab (these follow you between computers) */
+  goals?: Goal[];
+  practice_targets?: { weight?: number; f2?: number };
+  /** per computer: daily reminder ("HH:MM" or "") and the everyday monitor's nudges */
+  reminder_time?: string;
+  monitor_nudges?: boolean;
+  monitor_nudge_minutes?: number;
+}
+
+export type GoalMetric = "pitch" | "f2" | "weight" | "endings" | "melody";
+export interface Goal {
+  id: string;
+  kind: "days" | "minutes" | "metric" | "free";
+  /** free goals: the goal in your words */
+  text?: string;
+  /** days per week, minutes per day, or the metric value */
+  target?: number;
+  metric?: GoalMetric;
+  created: string;
+  /** free goals: the day you ticked it off */
+  done?: string | null;
+  /** metric goals: where you were when you set it */
+  start?: number | null;
+}
+
+/** One practice-log entry: a routine, live practice, a check-in or a day of the everyday monitor. */
+export interface LogEntry {
+  id: number;
+  kind: "routine" | "practice" | "checkin" | "monitor";
+  name: string;
+  date: string;
+  dur_s: number;
+  data: Record<string, unknown>;
+  created_at?: string;
+  updated_at?: string;
+  device?: string;
 }
 
 export interface Passage {

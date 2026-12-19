@@ -7,9 +7,12 @@ const {
   app,
   BrowserWindow,
   Menu,
+  Notification,
+  Tray,
   clipboard,
   dialog,
   ipcMain,
+  nativeImage,
   session,
   shell,
   systemPreferences,
@@ -36,12 +39,17 @@ const logFile = path.join(app.getPath("userData"), "server.log");
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 }
-app.on("second-instance", () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
+app.on("second-instance", () => showMain());
+
+// launched at login by "Start at login": run the monitor in the tray, no window
+function launchedHidden() {
+  if (process.argv.includes("--hidden")) return true;
+  try {
+    return process.platform === "darwin" && !!app.getLoginItemSettings().wasOpenedAsHidden;
+  } catch {
+    return false;
   }
-});
+}
 
 function portFree(port) {
   return new Promise((resolve) => {
@@ -135,6 +143,24 @@ function serverCommand(port) {
   };
 }
 
+let serverStarting = null;
+/** Start the analysis server once; later callers get the same URL. */
+function ensureServer() {
+  if (baseUrl) return Promise.resolve(baseUrl);
+  if (!serverStarting)
+    serverStarting = startServer().then(
+      (url) => {
+        baseUrl = url;
+        return url;
+      },
+      (err) => {
+        serverStarting = null;
+        throw err;
+      },
+    );
+  return serverStarting;
+}
+
 async function startServer() {
   fs.mkdirSync(dataDir, { recursive: true });
   const port = await pickPort();
@@ -225,9 +251,215 @@ function showAbout() {
     });
 }
 
+// ------------------------------------------------------------ everyday monitor ---
+// A hidden window (#/monitor-bg) listens through the mic all day and keeps only
+// numbers. A tray / menu-bar icon shows it's on and turns it off. Nothing is recorded.
+const prefsFile = path.join(app.getPath("userData"), "monitor.json");
+let monitorPrefs = { enabled: false, lastReminder: "" };
+let monitorWin = null;
+let monitorState = null;
+let tray = null;
+
+function loadMonitorPrefs() {
+  try {
+    monitorPrefs = { ...monitorPrefs, ...JSON.parse(fs.readFileSync(prefsFile, "utf8")) };
+  } catch {
+    /* first run */
+  }
+}
+function saveMonitorPrefs() {
+  try {
+    fs.writeFileSync(prefsFile, JSON.stringify(monitorPrefs));
+  } catch {
+    /* read-only? keep going */
+  }
+}
+function openAtLogin() {
+  try {
+    return !!app.getLoginItemSettings().openAtLogin;
+  } catch {
+    return false;
+  }
+}
+function monitorInfo() {
+  return { enabled: !!monitorPrefs.enabled, openAtLogin: openAtLogin(), state: monitorState };
+}
+function broadcastMonitor() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("vg:monitor-changed", monitorInfo());
+  updateTray();
+}
+
+async function startMonitor() {
+  if (monitorWin) return;
+  const url = await ensureServer().catch(() => null);
+  if (!url || monitorWin || !monitorPrefs.enabled) return;
+  monitorWin = new BrowserWindow({
+    show: false,
+    width: 360,
+    height: 200,
+    title: "Voice Garden monitor",
+    skipTaskbar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+  monitorWin.on("closed", () => {
+    monitorWin = null;
+  });
+  monitorWin.loadURL(url + "#/monitor-bg");
+  updateTray();
+}
+/** Let the monitor save the day so far, then close it. */
+async function stopMonitor() {
+  monitorState = null;
+  if (monitorWin) {
+    const w = monitorWin;
+    monitorWin = null;
+    try {
+      await Promise.race([
+        w.webContents.executeJavaScript("window.__vgFlush ? window.__vgFlush() : null"),
+        new Promise((r) => setTimeout(r, 1500)),
+      ]);
+    } catch {
+      /* page already gone */
+    }
+    if (!w.isDestroyed()) w.destroy();
+  }
+  updateTray();
+}
+function setMonitorEnabled(on) {
+  monitorPrefs.enabled = !!on;
+  saveMonitorPrefs();
+  if (on) startMonitor();
+  else
+    stopMonitor().then(() => {
+      if (!mainWindow) app.quit(); // nothing left on screen
+    });
+  broadcastMonitor();
+}
+function setOpenAtLogin(on) {
+  try {
+    app.setLoginItemSettings({ openAtLogin: !!on, openAsHidden: true, args: ["--hidden"] });
+  } catch {
+    /* unsupported (Linux AppImage) */
+  }
+  broadcastMonitor();
+}
+
+function trayImage() {
+  const mac = process.platform === "darwin";
+  const file = path.join(__dirname, mac ? "trayTemplate.png" : "tray.png");
+  const img = nativeImage.createFromPath(file);
+  if (mac) img.setTemplateImage(true);
+  return img;
+}
+const fmtMin = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : `${Math.round(s / 60)} min`);
+
+function updateTray() {
+  if (!monitorPrefs.enabled) {
+    if (tray) {
+      tray.destroy();
+      tray = null;
+    }
+    return;
+  }
+  if (!tray) {
+    tray = new Tray(trayImage());
+    tray.on("click", () => {
+      if (process.platform !== "darwin") showMain("today");
+    });
+  }
+  const s = monitorState;
+  const line = s
+    ? `Today: ${fmtMin(s.speak_s)} of voice${s.median_hz ? ` · ~${s.median_hz} Hz` : ""}${s.above_pct != null ? ` · ${s.above_pct}% above floor` : ""}`
+    : "Today: nothing heard yet";
+  tray.setToolTip(`Voice Garden · monitor on\n${line}`);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Everyday monitor", type: "checkbox", checked: true, click: () => setMonitorEnabled(false) },
+      { label: line, enabled: false },
+      ...(s && s.now_hz ? [{ label: `Right now: ~${Math.round(s.now_hz)} Hz`, enabled: false }] : []),
+      { type: "separator" },
+      { label: "Open Voice Garden", click: () => showMain("today") },
+      { label: "Start at login", type: "checkbox", checked: openAtLogin(), click: (item) => setOpenAtLogin(item.checked) },
+      { type: "separator" },
+      { label: "Quit Voice Garden", click: () => app.quit() },
+    ]),
+  );
+}
+
+const fromDashboard = (event) => !!(baseUrl && event.senderFrame && event.senderFrame.url.startsWith(baseUrl));
+
+ipcMain.handle("vg:monitor-get", (event) => (fromDashboard(event) ? monitorInfo() : null));
+ipcMain.handle("vg:monitor-set", (event, on) => {
+  if (!fromDashboard(event)) return null;
+  setMonitorEnabled(!!on);
+  return monitorInfo();
+});
+ipcMain.handle("vg:monitor-login", (event, on) => {
+  if (!fromDashboard(event)) return null;
+  setOpenAtLogin(!!on);
+  return monitorInfo();
+});
+ipcMain.on("vg:monitor-report", (event, s) => {
+  if (!fromDashboard(event) || !monitorWin || event.sender !== monitorWin.webContents) return;
+  if (s && typeof s === "object") {
+    monitorState = s;
+    broadcastMonitor();
+  }
+});
+
+// gentle system notifications (monitor nudges, the daily reminder); clicking opens the app
+function notify(title, body, tab) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: String(title).slice(0, 80), body: String(body).slice(0, 240) });
+  n.on("click", () => showMain(typeof tab === "string" && /^[a-z]+$/.test(tab) ? tab : undefined));
+  n.show();
+}
+ipcMain.on("vg:notify", (event, msg) => {
+  if (!fromDashboard(event) || !msg) return;
+  notify(msg.title, msg.body, msg.tab);
+});
+
+// ---------------------------------------------------------------- daily reminder ---
+// At the time set on the Today tab (per computer), if today's daily routine isn't done yet.
+function localDate(d = new Date()) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+async function reminderTick() {
+  if (!baseUrl) return;
+  try {
+    const settings = await (await fetch(`${baseUrl}api/settings`)).json();
+    const at = settings.reminder_time;
+    if (!at) return;
+    const now = new Date();
+    const today = localDate(now);
+    const [h, m] = at.split(":").map(Number);
+    const due = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m);
+    // fire once, within two hours after the set time (covers a sleeping laptop)
+    if (monitorPrefs.lastReminder === today || now < due || now - due > 2 * 3600 * 1000) return;
+    const log = await (await fetch(`${baseUrl}api/log`)).json();
+    const done = Array.isArray(log) && log.some((e) => e.kind === "routine" && e.date === today && e.data && e.data.daily);
+    monitorPrefs.lastReminder = today;
+    saveMonitorPrefs();
+    if (!done) notify("Daily practice", "Your daily hasn't happened yet. About 12 minutes, whenever you're ready.", "today");
+  } catch {
+    /* server busy: try next minute */
+  }
+}
+function startReminders() {
+  setInterval(reminderTick, 60 * 1000);
+  setTimeout(reminderTick, 15 * 1000);
+}
+
 // "Choose a folder…" for the sync setup (only the dashboard's own page may ask)
 ipcMain.handle("vg:pick-folder", async (event, opts) => {
-  if (!baseUrl || !event.senderFrame || !event.senderFrame.url.startsWith(baseUrl)) return null;
+  if (!fromDashboard(event)) return null;
   const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
   const res = await dialog.showOpenDialog(win, {
     title: typeof opts?.title === "string" ? opts.title.slice(0, 120) : "Choose a folder",
@@ -294,6 +526,20 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+let openTab = null;
+/** Bring the main window up (creating it if it was closed), optionally on a tab. */
+function showMain(tab) {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    if (tab && baseUrl) mainWindow.webContents.executeJavaScript(`location.hash = ${JSON.stringify("/" + tab)}`).catch(() => {});
+    return;
+  }
+  openTab = tab || null;
+  createWindow();
+}
+
 async function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -329,8 +575,9 @@ async function createWindow() {
 
   await mainWindow.loadFile(path.join(__dirname, "loading.html"));
   try {
-    baseUrl = await startServer();
-    await mainWindow.loadURL(baseUrl);
+    await ensureServer();
+    await mainWindow.loadURL(baseUrl + (openTab ? `#/${openTab}` : ""));
+    openTab = null;
   } catch (err) {
     dialog.showErrorBox("Voice Garden couldn't start", String(err.message || err));
     app.quit();
@@ -360,17 +607,38 @@ app.whenReady().then(async () => {
       /* older macOS: the page's getUserMedia call will prompt instead */
     }
   }
-  await createWindow();
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0 && baseUrl) {
-      createWindow();
+  loadMonitorPrefs();
+  if (launchedHidden() && monitorPrefs.enabled) {
+    try {
+      await ensureServer();
+    } catch (err) {
+      dialog.showErrorBox("Voice Garden couldn't start", String(err.message || err));
+      app.quit();
+      return;
     }
+  } else {
+    await createWindow();
+  }
+  if (monitorPrefs.enabled) startMonitor();
+  startReminders();
+  app.on("activate", () => {
+    if (!mainWindow && baseUrl) showMain();
   });
 });
 
+// with the everyday monitor on, closing the window keeps Voice Garden in the tray /
+// menu bar (the hidden monitor window keeps the app alive); otherwise it quits
 app.on("window-all-closed", () => {
-  app.quit();
+  if (!monitorPrefs.enabled) app.quit();
 });
-app.on("before-quit", stopServer);
+// quitting: let the monitor save today's numbers before the server goes away
+let quitting = false;
+app.on("before-quit", (e) => {
+  if (quitting || !monitorWin) return;
+  e.preventDefault();
+  quitting = true;
+  stopMonitor().finally(() => app.quit());
+});
+
 app.on("will-quit", stopServer);
 process.on("exit", stopServer);

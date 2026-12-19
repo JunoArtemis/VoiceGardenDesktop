@@ -2,6 +2,7 @@ import {
   Activity,
   AudioWaveform,
   BookOpen,
+  CalendarHeart,
   ChartSpline,
   Flower2,
   FolderHeart,
@@ -48,6 +49,7 @@ import { AnalyzeTab } from "./components/AnalyzeTab";
 import { MimicTab } from "./mimic/MimicTab";
 import { ConvoTab } from "./convo/ConvoTab";
 import { LiveTab } from "./live/LiveTab";
+import { DailyBanner, TodayTab } from "./today/TodayTab";
 import * as api from "./api";
 import { APP_VERSION, BUILD_COMMIT, buildDateLabel, versionLine } from "./buildInfo";
 import {
@@ -57,9 +59,10 @@ import {
 } from "./annotations/AnnotationsProvider";
 import { TulipIcon } from "./components/icons";
 
-type TabKey = "garden" | "live" | "analyze" | "mimic" | "talk";
+type TabKey = "garden" | "today" | "live" | "analyze" | "mimic" | "talk";
 const TABS: { key: TabKey; label: string; Icon: LucideIcon }[] = [
   { key: "garden", label: "Garden", Icon: Sprout },
+  { key: "today", label: "Today", Icon: CalendarHeart },
   { key: "live", label: "Live", Icon: Activity },
   { key: "analyze", label: "Analyze", Icon: AudioWaveform },
   { key: "mimic", label: "Mimic", Icon: Repeat2 },
@@ -67,7 +70,7 @@ const TABS: { key: TabKey; label: string; Icon: LucideIcon }[] = [
 ];
 const readTab = (): TabKey => {
   const h = window.location.hash.replace(/^#\/?/, "");
-  return h === "analyze" || h === "mimic" || h === "talk" || h === "live" ? h : "garden";
+  return h === "analyze" || h === "mimic" || h === "talk" || h === "live" || h === "today" ? h : "garden";
 };
 
 export function App() {
@@ -331,6 +334,8 @@ export function App() {
         ))}
       </nav>
 
+      {tab !== "today" && <DailyBanner apiOk={apiOk} takes={R} onOpen={() => goTab("today")} />}
+
       {reanalysis?.running && (
         <div className="reanalysis-banner" role="status">
           {reanalysis.task === "register"
@@ -373,6 +378,9 @@ export function App() {
         />
       )}
 
+      {tab === "today" && (
+        <TodayTab apiOk={apiOk} takes={R} references={references} targets={activeTargets} floor={floorHz ?? 165} version={dataVersion} />
+      )}
       {tab === "live" && (
         <LiveTab apiOk={apiOk} takes={R} references={references} targets={activeTargets} floor={floorHz ?? 165} />
       )}
@@ -667,7 +675,7 @@ export function App() {
       </>)}
 
       {/* Glossary */}
-      {tab !== "mimic" && tab !== "talk" && tab !== "live" && (
+      {tab !== "mimic" && tab !== "talk" && tab !== "live" && tab !== "today" && (
       <section>
         <SectionTitle icon={BookOpen} title="Glossary" help="What each measure means, in plain words." />
         <CheatSheet />

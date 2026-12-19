@@ -503,8 +503,9 @@ The app no longer *needs* an agent. Pieces:
   shared `_h1a3_frame`). `ref_db` (the loudest recent level) keeps the loudness gate
   working in quiet windows. Checked against full-clip analysis on the reference voices:
   pitch within a few %, F2 usually within ~100 Hz, weight within ~1.5 dB; ~10 ms a call.
-  - **Meters:** pitch trace, F1/F2 vowel chart (reference women/men, targets, your takes),
-    weight scale, volume.
+  - **Meters:** pitch trace, F1/F2 vowel chart (labelled axes, reference women/men,
+    targets, your takes), weight scale (trimmed mean over 4 s + light EMA, it was jumpy),
+    volume.
   - **Intonation:** drills (`drills.ts`) are melodies in semitones around the person's
     center pitch; scored on shape (level offset removed, closeness 100·2^-(rmse/2.5)²);
     the hummed example is a filtered triangle wave. Attempts are saved (with audio) to
@@ -515,10 +516,49 @@ The app no longer *needs* an agent. Pieces:
     semitones, by button or automatically every N s). Read a passage (the passages list)
     or talk; the trace shows pitch over the tone band, "Landings" compares where each
     phrase comes to rest (last 150 ms, creaky tail ignored) with the tone (±1 st = on the
-    base), and F2 / weight are compared with the first minute of the session.
+    base), and F2 / weight are compared with the first minute of the session. The trace's
+    scale follows the tone and the steady part of your pitch (voiced runs ≥120 ms within
+    7 st of the median, p10–p90), eased in log space so brief jumps don't yank it.
   - **Habits:** melody spread (creak dips excluded), phrase endings (relative, see
     below), onset rise time (experimental), /s/ brightness from an FFT of fricative-like
     blocks at the native rate (experimental, needs ≥32 kHz).
+  - **Targets (v0.11.0, `Targets.tsx`):** weight + resonance drills with live targets.
+    Lighten (hold a note, 10 s total under the weight target), Slide (weight of the first
+    vs last third of a heavy→light slide), Steps (Sumi's resonance stepping: calibrate F2
+    on a held vowel, then rungs +4…+20%, each held 1.2 s; warns if pitch moves > 2 st),
+    Bright (% of talking with 3 s F2 above target). Targets live in the synced setting
+    `practice_targets`, defaulting to the reference women. Results go to the practice log.
+  - `useLiveMic()` (useLiveMic.ts) owns one engine per view (Live tab, routine runner).
+    `LiveEngine({everyMs, quietDb})` is the monitor's cheap mode: analyze every 600 ms and
+    skip windows quieter than `quietDb` dBFS.
+- **Practice log (v0.11.0):** collection `log` (`practice_log.json`, no audio) with
+  `kind` routine | practice | checkin | monitor, `date` (LOCAL YYYY-MM-DD), `dur_s`,
+  `data`. `GET/POST /api/log`, `DELETE /api/log/{id}`, `PUT /api/log/monitor/{date}`
+  upserts one row per computer per day. Syncs (KINDS has "log"); import-merge dedupes
+  audio-less entries by sync uid or kind/date/name/created_at. Settings: `goals`,
+  `practice_targets` sync; `reminder_time`, `monitor_nudges`, `monitor_nudge_minutes`
+  stay per computer.
+- **Today tab (`src/today/`, v0.11.0):** routines (`routines.ts`: the Daily rotates its
+  intonation drill and Steps/Bright by day; short ones Reset, Warm-up, Bright check, Talk
+  break, Melody, Cool-down) run by `RoutineRunner.tsx` (step kinds checkin / timer /
+  pitch [tone + pitch light] / target / intonation; the Daily counts toward streaks only
+  when at least half its steps were done). `stats.ts` derives everything from the log plus
+  takes, drill attempts, mimic attempts and answers: month calendar, streaks, goals
+  (days/week, minutes/day, a voice number from the last 3 takes with its starting value,
+  or free text), weekly "Changes" sparklines, milestones, a rest hint after strained/sick
+  check-ins. `DailyBanner` nudges on the other tabs after noon until the daily is done.
+- **Everyday monitor (v0.11.0):** the desktop app opens a hidden window at `#/monitor-bg`
+  (`monitor/MonitorBackground.tsx`, `backgroundThrottling: false`) that listens all day
+  and keeps NUMBERS only: voiced seconds, a quarter-semitone pitch histogram, % above the
+  floor, mean F2 / weight. Totals are kept in localStorage every 5 s and upserted to the
+  log every 10 min and on stop (`window.__vgFlush`, called by main before closing it).
+  Nudges (system notification via `voiceGardenDesktop.notify`) when ≥60% of the last N
+  minutes of talking sat under the floor, at most every 10 min. Main process: tray /
+  menu-bar icon (`trayTemplate.png` on macOS, `tray.png` elsewhere) with the toggle,
+  today's summary, Open, Start at login (`--hidden` launches straight to the tray), Quit;
+  closing the window keeps the app running while the monitor is on. The daily reminder is
+  checked by main every minute (fires once, within 2 h after `reminder_time`, if no daily
+  is logged today). Preload exposes `monitor.{get,setEnabled,setOpenAtLogin,report,onChange}`.
 - **Phrase endings are relative (register v3):** each ending is compared with the middle
   of its own phrase (`ending_drop_st`, `ending_kind` rise/level/soft/drop/creak,
   `endings_ok_pct` = share without a big drop > 4.5 st). Creak is reported but NOT held

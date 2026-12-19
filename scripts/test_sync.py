@@ -341,6 +341,22 @@ def main() -> None:
         assert any(r["label"] == "first" for r in a.store.load_recordings())
         print("✓ a removed take restored on another computer comes back everywhere")
 
+        # --- practice log entries (no audio) and goals travel too
+        items = a.store.items("log")
+        items.append({"id": max((i["id"] for i in items), default=0) + 1, "kind": "routine", "name": "Daily",
+                      "date": "2026-12-01", "dur_s": 600, "data": {"routine": "daily", "daily": True}})
+        a.store.save_items("log", items)
+        a.put_settings(goals=[{"id": "g1", "kind": "days", "target": 5, "created": "2026-12-01"}])
+        rounds(a, b, c)
+        for x in (b, c):
+            lg = x.store.items("log")
+            assert len(lg) == 1 and lg[0]["data"]["daily"] is True, lg
+            assert x.settings()["goals"][0]["target"] == 5, x.settings()
+        b.edit("log", b.store.items("log")[0]["id"], dur_s=720)
+        rounds(b, a, c)
+        assert a.store.items("log")[0]["dur_s"] == 720
+        print("✓ practice log (no audio) and goals sync")
+
         # --- quiet when nothing changes: no new history is written
         root = Path(a.eng.state["pool_root"])
         sizes = {p.name: p.stat().st_size for p in (root / "log").glob("*.jsonl")}

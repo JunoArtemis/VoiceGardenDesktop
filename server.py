@@ -24,6 +24,8 @@ Endpoints (all JSON unless noted):
     POST   /api/live/analyze      (raw 16-bit PCM of the newest ~0.6 s → live numbers)
     GET    /api/drills            POST (multipart: file, drill_id, name, phrase, score, result)
     DELETE /api/drills/{id}       (→ trash)
+    GET    /api/log               POST {kind, name, date?, dur_s?, data?}   DELETE /api/log/{id}
+    PUT    /api/log/monitor/{date}  (one everyday-monitor summary per computer per day)
     GET    /api/sync/status       GET /api/sync/syncthing   POST /api/sync/{inspect,create,join,
                                   pause,now,leave,held}     PUT /api/sync/device
 Static (same URLs the dashboard always fetched):
@@ -86,6 +88,12 @@ DEFAULT_SETTINGS = {
     # Conversation tab
     "stt_enabled": False,
     "convo_custom_prompts": [],
+    # Today tab: goals + drill targets follow you; the reminder and monitor settings are per computer
+    "goals": [],
+    "practice_targets": {},
+    "reminder_time": "",
+    "monitor_nudges": True,
+    "monitor_nudge_minutes": 2,
 }
 FLOOR_RANGE = (100.0, 250.0)
 # Backups live NEXT TO the data folder (desktop: …/Voice Garden/backups), or in
@@ -321,9 +329,28 @@ def put_settings(body: dict):
         if not isinstance(cp, list):
             raise HTTPException(400, "convo_custom_prompts must be a list")
         body["convo_custom_prompts"] = [str(x).strip()[:400] for x in cp if str(x).strip()][:500]
-    for k in ("claude_enabled", "claude_auto", "stt_enabled"):
+    for k in ("claude_enabled", "claude_auto", "stt_enabled", "monitor_nudges"):
         if k in body:
             body[k] = bool(body[k])
+    if "goals" in body:
+        g = body["goals"]
+        if not isinstance(g, list) or len(g) > 50 or not all(isinstance(x, dict) for x in g):
+            raise HTTPException(400, "goals must be a list of objects")
+        if len(json.dumps(g)) > 20000:
+            raise HTTPException(400, "goals are too large")
+    if "practice_targets" in body and not isinstance(body["practice_targets"], dict):
+        raise HTTPException(400, "practice_targets must be an object")
+    for k, lo, hi in (("monitor_nudge_minutes", 1, 30),):
+        if k in body:
+            try:
+                body[k] = int(max(lo, min(hi, int(body[k]))))
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(400, f"{k} must be a number") from exc
+    if "reminder_time" in body:
+        rt = str(body["reminder_time"] or "")
+        if rt and not (len(rt) == 5 and rt[2] == ":" and rt[:2].isdigit() and rt[3:].isdigit()):
+            raise HTTPException(400, "reminder_time must be HH:MM")
+        body["reminder_time"] = rt
     if body.get("claude_api_model", cc.DEFAULT_API_MODEL) not in cc.API_MODELS:
         raise HTTPException(400, "Unknown Claude model")
     if body.get("claude_cli_model", "") not in cc.CLI_MODELS:
@@ -946,6 +973,72 @@ def add_drill(
 @app.delete("/api/drills/{item_id}")
 def delete_drill(item_id: int):
     return _trash("drill", item_id)
+
+
+# ------------------------------------------------------- API: practice log ---
+# Routines, live practice, check-ins and everyday-monitor day summaries. No audio.
+LOG_KINDS = ("routine", "practice", "checkin", "monitor")
+
+
+def _log_fields(body: dict) -> dict:
+    kind = str(body.get("kind", ""))
+    if kind not in LOG_KINDS:
+        raise HTTPException(400, f"kind must be one of {', '.join(LOG_KINDS)}")
+    data = body.get("data") or {}
+    if not isinstance(data, dict) or len(json.dumps(data)) > 20000:
+        raise HTTPException(400, "data must be a small object")
+    date = str(body.get("date") or _now().strftime("%Y-%m-%d"))[:10]
+    try:
+        datetime.strptime(date, "%Y-%m-%d")
+    except ValueError as exc:
+        raise HTTPException(400, "date must be YYYY-MM-DD") from exc
+    return {
+        "kind": kind,
+        "name": str(body.get("name", ""))[:80],
+        "date": date,
+        "dur_s": round(max(0.0, min(86400.0, float(body.get("dur_s") or 0))), 1),
+        "data": data,
+    }
+
+
+@app.get("/api/log")
+def list_log():
+    return STORE.items("log")
+
+
+@app.post("/api/log")
+def add_log(body: dict):
+    fields = _log_fields(body)
+    with _lock:
+        items = STORE.items("log")
+        entry = {"id": max((i["id"] for i in items), default=0) + 1,
+                 "created_at": _now().isoformat(timespec="seconds"), **fields}
+        items.append(entry)
+        STORE.save_items("log", items)
+    return entry
+
+
+@app.put("/api/log/monitor/{date}")
+def upsert_monitor_day(date: str, body: dict):
+    """One everyday-monitor summary per computer per day, updated as the day goes."""
+    fields = _log_fields({**body, "kind": "monitor", "date": date})
+    device = str(body.get("device") or SYNC.device_name())[:60]
+    with _lock:
+        items = STORE.items("log")
+        entry = next((i for i in items if i.get("kind") == "monitor" and i.get("date") == fields["date"]
+                      and i.get("device") == device), None)
+        if entry is None:
+            entry = {"id": max((i["id"] for i in items), default=0) + 1,
+                     "created_at": _now().isoformat(timespec="seconds"), "device": device}
+            items.append(entry)
+        entry.update(fields, updated_at=_now().isoformat(timespec="seconds"))
+        STORE.save_items("log", items)
+    return entry
+
+
+@app.delete("/api/log/{item_id}")
+def delete_log(item_id: int):
+    return _trash("log", item_id)
 
 
 # ----------------------------------------------------------- API: passages ---

@@ -1,7 +1,7 @@
 // Thin client for the local Voice Garden server (server.py). When the app runs
 // as plain static files (no server), `health()` fails and the UI hides the
 // "add a take" features instead of breaking.
-import type { DrillAttempt, ConvoAnswer, ClaudeAnalysis, RecordingDetail, LabEntry, MimicAttempt, MimicClip, Passage, Recording, Settings, TargetVoice } from "./types";
+import type { LogEntry, DrillAttempt, ConvoAnswer, ClaudeAnalysis, RecordingDetail, LabEntry, MimicAttempt, MimicClip, Passage, Recording, Settings, TargetVoice } from "./types";
 
 const base = () => `${import.meta.env.BASE_URL}api`;
 
@@ -441,3 +441,23 @@ export function uploadDrill(
   return fetch(`${base()}/drills`, { method: "POST", body: fd }).then((r) => json<DrillAttempt>(r));
 }
 export const deleteDrill = (id: number) => sendJson("DELETE", `${base()}/drills/${id}`).then((r) => json<unknown>(r));
+
+// ------------------------------------------------------------ practice log
+export const listLog = () => fetch(`${base()}/log`, { cache: "no-store" }).then((r) => json<LogEntry[]>(r));
+export const addLog = (e: { kind: LogEntry["kind"]; name: string; date?: string; dur_s?: number; data?: object }) =>
+  sendJson("POST", `${base()}/log`, e).then((r) => json<LogEntry>(r));
+/** keepalive: the request survives the page closing (the monitor saving on its way out) */
+export const upsertMonitorDay = (date: string, e: { dur_s: number; data: object; device?: string }) =>
+  fetch(`${base()}/log/monitor/${date}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(e),
+    keepalive: true,
+  }).then((r) => json<LogEntry>(r));
+export const deleteLog = (id: number) => sendJson("DELETE", `${base()}/log/${id}`).then((r) => json<unknown>(r));
+
+/** Local calendar date (YYYY-MM-DD), not UTC. */
+export function today(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}

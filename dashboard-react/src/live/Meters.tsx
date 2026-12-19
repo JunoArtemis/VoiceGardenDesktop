@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Help } from "../components/Help";
 import type { LiveEngine } from "./engine";
 import { COLORS, fmtHz, useLiveCanvas, type Baseline } from "./shared";
@@ -6,6 +6,14 @@ import { COLORS, fmtHz, useLiveCanvas, type Baseline } from "./shared";
 const SPAN_S = 10;
 const HZ_LO = 70;
 const HZ_HI = 420;
+
+/** Ease a jumpy reading toward its new value (a light exponential filter). */
+function useSmoothed(v: number | null, k = 0.3): number | null {
+  const ref = useRef<number | null>(null);
+  if (v == null) ref.current = null;
+  else ref.current = ref.current == null ? v : ref.current + k * (v - ref.current);
+  return ref.current;
+}
 
 function useTicker(ms: number) {
   const [, set] = useState(0);
@@ -15,7 +23,7 @@ function useTicker(ms: number) {
   }, [ms]);
 }
 
-function PitchTrace({ engine, base, floor }: { engine: LiveEngine | null; base: Baseline; floor: number }) {
+export function PitchTrace({ engine, base, floor }: { engine: LiveEngine | null; base: Baseline; floor: number }) {
   const ref = useLiveCanvas(
     (g, w, h) => {
       const padL = 44;
@@ -83,7 +91,8 @@ function VowelChart({ engine, base }: { engine: LiveEngine | null; base: Baselin
       const F2 = [700, 2900];
       const F1 = [200, 1000];
       const pad = 26;
-      const x = (f2: number) => pad + ((f2 - F2[0]) / (F2[1] - F2[0])) * (w - pad - 8);
+      const padL = 52;
+      const x = (f2: number) => padL + ((f2 - F2[0]) / (F2[1] - F2[0])) * (w - padL - 8);
       const y = (f1: number) => 8 + ((f1 - F1[0]) / (F1[1] - F1[0])) * (h - pad - 8);
       g.font = "11px ui-rounded, system-ui, sans-serif";
       g.fillStyle = COLORS.soft;
@@ -96,14 +105,25 @@ function VowelChart({ engine, base }: { engine: LiveEngine | null; base: Baselin
         g.textAlign = "center";
         g.fillText(`${f2}`, x(f2), h - 10);
       }
+      g.textBaseline = "middle";
       for (const f1 of [300, 500, 700, 900]) {
         g.beginPath();
-        g.moveTo(pad, y(f1));
+        g.moveTo(padL, y(f1));
         g.lineTo(w - 8, y(f1));
         g.stroke();
+        g.textAlign = "right";
+        g.fillText(`${f1}`, padL - 6, y(f1));
       }
+      // axis titles: F1 down the side (higher F1 = more open vowel), F2 along the bottom
+      g.save();
+      g.translate(11, 8 + (h - pad - 8) / 2);
+      g.rotate(-Math.PI / 2);
+      g.textAlign = "center";
+      g.fillText("F1 (Hz) · more open ↓", 0, 0);
+      g.restore();
+      g.textBaseline = "alphabetic";
       g.textAlign = "left";
-      g.fillText("F2 → brighter", w - 92, h - pad - 6);
+      g.fillText("F2 (Hz) → brighter", w - 118, h - pad - 6);
       const dot = (f2: number | null, f1: number | null, color: string, r: number, fill = true) => {
         if (!f2 || !f1) return;
         g.beginPath();
@@ -205,7 +225,7 @@ export function Meters({ engine, base, floor }: { engine: LiveEngine | null; bas
   const f0Avg = engine?.recent("f0", 10, 5) ?? null;
   const f2 = engine?.recent("f2", 3, 3) ?? null;
   const f1 = engine?.recent("f1", 3, 3) ?? null;
-  const w = engine?.recent("h1a3c", 3, 3) ?? null;
+  const w = useSmoothed(engine?.steady("h1a3c", 4, 4) ?? null);
   const ws = [base.women.w, base.men.w, base.you.w, w].filter((v): v is number => v != null);
   const wLo = Math.min(...ws, 4) - 3;
   const wHi = Math.max(...ws, 16) + 3;

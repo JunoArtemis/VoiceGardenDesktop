@@ -152,13 +152,21 @@ export function Intonation({
   ensureMic,
   base,
   apiOk,
+  only,
+  onScored,
 }: {
   engine: LiveEngine | null;
   ensureMic: () => Promise<LiveEngine | null>;
   base: Baseline;
   apiOk: boolean;
+  /** routines: show just this drill, no picker or attempt list */
+  only?: string;
+  onScored?: (r: DrillResult, drillName: string) => void;
 }) {
-  const [drillId, setDrillId] = useState(DRILLS[1].id);
+  const [drillId, setDrillId] = useState(only ?? DRILLS[1].id);
+  useEffect(() => {
+    if (only) setDrillId(only);
+  }, [only]);
   const drill = DRILLS.find((d) => d.id === drillId) ?? DRILLS[0];
   const [center, setCenter] = useState<number>(() => {
     try {
@@ -255,6 +263,7 @@ export function Intonation({
       return;
     }
     setResult(res);
+    onScored?.(res, drill.name);
     if (apiOk && blob && blob.size > 1000) {
       const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
       api
@@ -281,7 +290,7 @@ export function Intonation({
 
   return (
     <div className="lv-drills">
-      <div className="lv-picker">
+      {!only && <div className="lv-picker">
         {DRILLS.map((d) => {
           const Icon = DRILL_ICONS[d.id] ?? Sparkles;
           return (
@@ -297,7 +306,7 @@ export function Intonation({
             </button>
           );
         })}
-      </div>
+      </div>}
 
       <div className="lv-card has-help lv-stage">
         <Help>
@@ -373,7 +382,7 @@ export function Intonation({
         )}
       </div>
 
-      {mine.length > 0 && (
+      {!only && mine.length > 0 && (
         <div className="lv-card">
           <h3>Attempts</h3>
           <ul className="lv-attempts">

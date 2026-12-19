@@ -48,7 +48,7 @@ APP_ID = "voice-garden"
 POOL_FILE = "voice-garden-pool.json"
 POOL_SUBDIR = "Voice Garden Sync"
 # dependency order: passages and clips before what refers to them
-KINDS = ("passage", "target", "take", "lab", "clip", "attempt", "answer", "drill")
+KINDS = ("passage", "target", "take", "lab", "clip", "attempt", "answer", "drill", "log")
 KIND_ORDER = {k: i for i, k in enumerate((*KINDS, "settings"))}
 # (entry key, folder, file name) — same layout as DataStore._copy_entry
 FILE_KEYS = (
@@ -59,7 +59,7 @@ FILE_KEYS = (
 LOCAL_ONLY = {"id", "uid", "audio", "original", "detail", "clip_id", "passage_id"}
 # settings that follow the person; Claude / speech-engine choices stay per computer
 SYNCED_SETTINGS = ("register_floor", "register_floor_custom", "active_targets", "default_passage",
-                   "convo_custom_prompts")
+                   "convo_custom_prompts", "goals", "practice_targets")
 BUILTIN_PASSAGE_UID = "builtin-north-wind"
 INTERVAL_S = 20
 BATCH = 20

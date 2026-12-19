@@ -1,7 +1,7 @@
 {
   "name": "voice-garden-desktop",
   "productName": "Voice Garden",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "description": "Voice Garden \u2014 a cozy, offline voice-training tracker",
   "main": "main.js",
   "license": "GPL-3.0-or-later",
@@ -25,7 +25,11 @@
       "main.js",
       "preload.js",
       "loading.html",
-      "package.json"
+      "package.json",
+      "trayTemplate.png",
+      "trayTemplate@2x.png",
+      "tray.png",
+      "tray@2x.png"
     ],
     "extraResources": [
       {

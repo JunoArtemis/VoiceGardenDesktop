@@ -62,36 +62,81 @@ interface Landing {
   diff: number | null; // semitones vs the tone
 }
 
+/** Voiced frames worth trusting for the scale: in runs of ≥120 ms and within 7
+ *  semitones of the recent median (no clicks, squeaks, octave jumps or creak). */
+function steadyPoints(pts: { t: number; f0: number | null }[]): { t: number; f0: number }[] {
+  const runs: { t: number; f0: number }[][] = [];
+  let cur: { t: number; f0: number }[] = [];
+  for (const p of pts) {
+    if (p.f0 && (!cur.length || p.t - cur[cur.length - 1].t < 0.05)) cur.push({ t: p.t, f0: p.f0 });
+    else {
+      if (cur.length) runs.push(cur);
+      cur = p.f0 ? [{ t: p.t, f0: p.f0 }] : [];
+    }
+  }
+  if (cur.length) runs.push(cur);
+  const long = runs.filter((r) => r[r.length - 1].t - r[0].t >= 0.12).flat();
+  if (long.length < 5) return long;
+  const m = median(long.map((p) => p.f0));
+  return long.filter((p) => Math.abs(12 * Math.log2(p.f0 / m)) <= 7);
+}
+
 function FloatTrace({ engine, tone }: { engine: LiveEngine | null; tone: { t: number; hz: number | null }[] }) {
+  // the visible range, eased toward its goal so it never jumps (log Hz)
+  const scale = useRef<{ lo: number; hi: number } | null>(null);
   const ref = useLiveCanvas(
     (g, w, h) => {
       if (!engine) return;
       const end = Math.max(engine.latestT, engine.now - 0.25);
       const vis = engine.points.filter((p) => p.t >= end - SPAN_S && p.f0);
-      const tvis = tone.filter((x) => x.t >= end - SPAN_S && x.hz);
-      const all = [...vis.map((p) => p.f0 as number), ...tvis.map((x) => x.hz as number)];
-      const lo = Math.max(70, (all.length ? Math.min(...all) : 140) / 1.25);
-      const hi = Math.min(500, (all.length ? Math.max(...all) : 260) * 1.2);
+      const steady = steadyPoints(engine.points.filter((p) => p.t >= end - SPAN_S));
+      const tvis = tone.filter((x) => x.t >= end - SPAN_S && x.hz).map((x) => x.hz as number);
+      // goal: the tone and the middle 80% of your steady pitch, plus a couple of
+      // semitones of air; at least 12 semitones tall, centred on what matters
+      const sp = steady.map((p) => p.f0).sort((a, b) => a - b);
+      const core = sp.length >= 10 ? [sp[Math.floor(sp.length * 0.1)], sp[Math.floor(sp.length * 0.9)]] : sp;
+      const anchor = [...core, ...tvis];
+      const lnLo0 = Math.log(anchor.length ? Math.min(...anchor) : 150) - Math.log(2) * (2.5 / 12);
+      const lnHi0 = Math.log(anchor.length ? Math.max(...anchor) : 230) + Math.log(2) * (2.5 / 12);
+      const minSpan = Math.log(2) * (12 / 12);
+      const mid = (lnLo0 + lnHi0) / 2;
+      const half = Math.max(minSpan, lnHi0 - lnLo0) / 2;
+      const goal = { lo: Math.max(Math.log(65), mid - half), hi: Math.min(Math.log(600), mid + half) };
+      const sc = scale.current ?? goal;
+      sc.lo += (goal.lo - sc.lo) * 0.06;
+      sc.hi += (goal.hi - sc.hi) * 0.06;
+      scale.current = sc;
       const padL = 44;
       const x = (t: number) => padL + ((t - (end - SPAN_S)) / SPAN_S) * (w - padL - 8);
-      const y = (hz: number) => h - 8 - ((Math.log(hz) - Math.log(lo)) / (Math.log(hi) - Math.log(lo))) * (h - 16);
+      const y = (hz: number) => h - 8 - ((Math.log(hz) - sc.lo) / (sc.hi - sc.lo)) * (h - 16);
+      const inView = (hz: number) => Math.log(hz) >= sc.lo && Math.log(hz) <= sc.hi;
       g.font = "11px ui-rounded, system-ui, sans-serif";
       g.textBaseline = "middle";
-      for (const hz of [80, 100, 125, 150, 175, 200, 250, 300, 400]) {
-        if (hz < lo || hz > hi) continue;
+      for (const hz of [70, 80, 90, 100, 110, 125, 140, 150, 165, 175, 190, 200, 220, 240, 260, 280, 300, 340, 400, 450, 500]) {
+        if (!inView(hz)) continue;
+        // keep labels at least ~16 px apart
         g.strokeStyle = COLORS.grid;
         g.beginPath();
         g.moveTo(padL, y(hz));
         g.lineTo(w - 8, y(hz));
         g.stroke();
+      }
+      let lastY = Infinity;
+      for (const hz of [70, 80, 90, 100, 110, 125, 140, 150, 165, 175, 190, 200, 220, 240, 260, 280, 300, 340, 400, 450, 500]) {
+        if (!inView(hz) || lastY - y(hz) < 16) continue;
         g.fillStyle = COLORS.soft;
         g.fillText(`${hz}`, 6, y(hz));
+        lastY = y(hz);
       }
+      g.save();
+      g.beginPath();
+      g.rect(padL, 0, w - padL, h);
+      g.clip();
       // the tone: a soft band ±½ semitone
       g.lineCap = "round";
       g.lineJoin = "round";
       g.strokeStyle = "rgba(168,139,232,0.28)";
-      g.lineWidth = Math.max(8, Math.abs(y(200 * 2 ** (0.5 / 12)) - y(200 * 2 ** (-0.5 / 12))) * 1.0);
+      g.lineWidth = Math.max(8, Math.abs(y(200 * 2 ** (0.5 / 12)) - y(200 * 2 ** (-0.5 / 12))));
       let on = false;
       g.beginPath();
       for (const s of tone) {
@@ -105,17 +150,27 @@ function FloatTrace({ engine, tone }: { engine: LiveEngine | null; tone: { t: nu
         on = true;
       }
       g.stroke();
-      // your pitch
-      g.strokeStyle = COLORS.live;
-      g.lineWidth = 3;
-      let prev = -1;
-      g.beginPath();
-      for (const p of vis) {
-        if (prev > 0 && p.t - prev < 0.05) g.lineTo(x(p.t), y(p.f0 as number));
-        else g.moveTo(x(p.t), y(p.f0 as number));
-        prev = p.t;
-      }
-      g.stroke();
+      // your pitch: steady stretches bold, blips faint
+      const steadySet = new Set(steady.map((p) => p.t));
+      const draw = (keep: (t: number) => boolean, style: string, width: number) => {
+        g.strokeStyle = style;
+        g.lineWidth = width;
+        let prev = -1;
+        g.beginPath();
+        for (const p of vis) {
+          if (!keep(p.t)) {
+            prev = -1;
+            continue;
+          }
+          if (prev > 0 && p.t - prev < 0.05) g.lineTo(x(p.t), y(p.f0 as number));
+          else g.moveTo(x(p.t), y(p.f0 as number));
+          prev = p.t;
+        }
+        g.stroke();
+      };
+      draw((t) => !steadySet.has(t), "rgba(226,88,157,0.25)", 2);
+      draw((t) => steadySet.has(t), COLORS.live, 3);
+      g.restore();
     },
     engine ? engine.subscribe.bind(engine) : null,
     [engine, tone],
