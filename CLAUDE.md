@@ -532,6 +532,8 @@ The app no longer *needs* an agent. Pieces:
     on a held vowel, then rungs +4…+20%, each held 1.2 s; warns if pitch moves > 2 st),
     Bright (% of talking with 3 s F2 above target). Targets live in the synced setting
     `practice_targets`, defaulting to the reference women. Results go to the practice log.
+    `practice_targets` also holds the routines' Float tone (`tone_hz`, `tone_vol`), set with
+    −/+ semitone buttons in the step; default is the Live → Float start pitch, else the usual pitch.
   - `useLiveMic()` (useLiveMic.ts) owns one engine per view (Live tab, routine runner).
     `LiveEngine({everyMs, quietDb})` is the monitor's cheap mode: analyze every 600 ms and
     skip windows quieter than `quietDb` dBFS.

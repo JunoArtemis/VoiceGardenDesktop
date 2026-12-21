@@ -4193,7 +4193,10 @@ td.chg.worse {
 .rt-step { background: var(--card); border-radius: 18px; padding: 16px 18px; box-shadow: var(--shadow); border: 2px solid #fff; }
 .rt-step h3 { margin: 0 0 4px; font-size: 17px; color: #8a6aa8; }
 .rt-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.rt-tone { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-soft); }
+.rt-tone { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--ink-soft); background: var(--lav-bg); border-radius: 14px; padding: 6px 10px; margin: 2px 0 10px; }
+.rt-tone b { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 92px; text-align: center; }
+.rt-tone-label { font-weight: 800; color: #8a6aa8; }
+.rt-vol { width: 90px; accent-color: #e2589d; }
 .rt-how { margin: 0 0 10px; font-size: 14px; }
 .rt-rest { margin-top: 10px; font-size: 13px; color: var(--ink-soft); }
 .rt-read { font-size: 17px; line-height: 1.7; max-height: 220px; overflow-y: auto; white-space: pre-wrap; background: #fff; border-radius: 14px; padding: 10px 14px; margin-bottom: 10px; }

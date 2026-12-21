@@ -89,7 +89,7 @@ export function dailyRoutine(day = dayIndex()): Routine {
       {
         kind: "pitch",
         title: "Float",
-        how: "Read along with the tone at your usual pitch. Let the tone keep you up so you don't have to think about it.",
+        how: "Read along with the tone. Set it where you want to sit today (it's remembered), and let it keep you up so you don't have to think about it.",
         secs: 120,
         tone: true,
         text: "passage",
@@ -122,7 +122,7 @@ export const SHORT_ROUTINES: Routine[] = [
       {
         kind: "pitch",
         title: "Float",
-        how: "Talk or read with the tone at your usual pitch until it feels automatic.",
+        how: "Talk with the tone where you want to sit until it feels automatic.",
         secs: 60,
         tone: true,
         text: "prompt",

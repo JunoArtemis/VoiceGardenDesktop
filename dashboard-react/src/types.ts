@@ -179,11 +179,21 @@ export interface Settings {
   convo_custom_prompts?: string[];
   /** Today tab (these follow you between computers) */
   goals?: Goal[];
-  practice_targets?: { weight?: number; f2?: number };
+  practice_targets?: PracticeTargets;
   /** per computer: daily reminder ("HH:MM" or "") and the everyday monitor's nudges */
   reminder_time?: string;
   monitor_nudges?: boolean;
   monitor_nudge_minutes?: number;
+}
+
+/** Live → Targets lines, plus the routines' Float tone (all synced). */
+export interface PracticeTargets {
+  weight?: number;
+  f2?: number;
+  /** the tone the routines' Float step plays (Hz) */
+  tone_hz?: number;
+  /** its volume, 0–1 */
+  tone_vol?: number;
 }
 
 export type GoalMetric = "pitch" | "f2" | "weight" | "endings" | "melody";

@@ -1,11 +1,11 @@
-import { Check, ChevronRight, Mic, Pause, Play, SkipForward, Volume2, VolumeX, X } from "lucide-react";
+import { Check, ChevronRight, Mic, Minus, Pause, Play, Plus, SkipForward, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import { Intonation } from "../live/Intonation";
 import { PitchTrace } from "../live/Meters";
 import type { Baseline } from "../live/shared";
 import { TargetDrill, TARGET_DRILLS, usePracticeTargets, type TargetResult } from "../live/Targets";
-import { noteName, snapHz, ToneGen } from "../live/tone";
+import { noteName, semisBetween, snapHz, stepHz, ToneGen } from "../live/tone";
 import { useLiveMic } from "../live/useLiveMic";
 import type { LiveEngine } from "../live/engine";
 import type { Passage } from "../types";
@@ -77,6 +77,16 @@ export function saveCheckin(v: CheckinValue, context: string) {
   return api.addLog({ kind: "checkin", name: context, data: { feel: v.feel, tags: v.tags, note: v.note } });
 }
 
+/** The start pitch you last used on the Live → Float tab (this computer), if any. */
+function floatStartHz(): number | null {
+  try {
+    const v = JSON.parse(localStorage.getItem("vg-float") || "{}").startHz;
+    return typeof v === "number" && v >= 80 && v <= 400 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 function fmtClock(s: number) {
   const m = Math.floor(s / 60);
   return `${m}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -137,9 +147,14 @@ function PitchStep({
   base,
   floor,
   passage,
+  tone,
+  onTone,
   onDone,
 }: {
   step: Extract<Step, { kind: "pitch" }>;
+  /** the tone to play and its volume (settable here, remembered between routines) */
+  tone: { hz: number; vol: number; usual: number };
+  onTone: (t: { tone_hz?: number; tone_vol?: number }) => void;
   engine: LiveEngine | null;
   ensureMic: () => Promise<LiveEngine | null>;
   base: Baseline;
@@ -153,10 +168,14 @@ function PitchStep({
   const left = useCountdown(step.secs, running);
   const gen = useRef(new ToneGen());
   const tally = useRef({ voiced: 0, above: 0 });
-  const toneHz = snapHz(base.centerHz);
+  const toneHz = tone.hz;
   const done = left <= 0;
+  const preview = useRef(0);
 
-  useEffect(() => () => gen.current.stop(), []);
+  useEffect(() => () => {
+    window.clearTimeout(preview.current);
+    gen.current.stop();
+  }, []);
   useEffect(() => {
     if (done) {
       setRunning(false);
@@ -165,9 +184,26 @@ function PitchStep({
   }, [done]);
   useEffect(() => {
     if (!step.tone) return;
-    if (running && !muted) gen.current.start(toneHz, 0.18, null);
+    window.clearTimeout(preview.current);
+    if (running && !muted) gen.current.start(toneHz, tone.vol, null);
     else gen.current.stop();
-  }, [running, muted, step.tone, toneHz]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, muted, step.tone]);
+  // changing the tone while it plays glides there; while stopped, play a short preview
+  const setTone = (hz: number) => {
+    hz = Math.max(80, Math.min(400, Math.round(hz * 10) / 10));
+    onTone({ tone_hz: hz });
+    if (running && !muted) gen.current.glideTo(hz, 0.25);
+    else if (!running) {
+      gen.current.start(hz, tone.vol, null);
+      window.clearTimeout(preview.current);
+      preview.current = window.setTimeout(() => gen.current.stop(), 1400);
+    }
+  };
+  const setVol = (vol: number) => {
+    onTone({ tone_vol: vol });
+    gen.current.setVolume(vol);
+  };
   // count how much of the voiced time sits at or above the floor
   useEffect(() => {
     if (!running || !engine) return;
@@ -197,15 +233,39 @@ function PitchStep({
     <div className="rt-step">
       <div className="rt-head">
         <h3>{step.title}</h3>
-        {step.tone && (
-          <span className="rt-tone">
-            tone {noteName(toneHz)} · {Math.round(toneHz)} Hz
-            <button className="lv-icon-btn" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Unmute the tone" : "Mute the tone"}>
-              {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-            </button>
-          </span>
-        )}
       </div>
+      {step.tone && (
+        <div className="rt-tone" role="group" aria-label="Tone">
+          <span className="rt-tone-label">Tone</span>
+          <button className="lv-icon-btn" onClick={() => setTone(stepHz(toneHz, -1))} aria-label="Tone down a semitone" title="Down a semitone">
+            <Minus size={15} />
+          </button>
+          <b>
+            {noteName(toneHz)} · {Math.round(toneHz)} Hz
+          </b>
+          <button className="lv-icon-btn" onClick={() => setTone(stepHz(toneHz, 1))} aria-label="Tone up a semitone" title="Up a semitone">
+            <Plus size={15} />
+          </button>
+          {Math.abs(semisBetween(toneHz, tone.usual)) >= 0.5 && (
+            <button className="rt-skip" onClick={() => setTone(tone.usual)} title="Back to your usual pitch">
+              usual ({noteName(tone.usual)})
+            </button>
+          )}
+          <button className="lv-icon-btn" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Unmute the tone" : "Mute the tone"}>
+            {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+          </button>
+          <input
+            type="range"
+            min={0.03}
+            max={0.6}
+            step={0.01}
+            value={tone.vol}
+            onChange={(e) => setVol(Number(e.target.value))}
+            aria-label="Tone volume"
+            className="rt-vol"
+          />
+        </div>
+      )}
       <p className="rt-how">{step.how}</p>
       {step.text === "passage" && passage ? (
         <div className="rt-read">{passage.text}</div>
@@ -317,6 +377,14 @@ export function RoutineRunner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finished]);
 
+  // the Float tone: what you set last time (synced), else the Float tab's start pitch, else your usual pitch
+  const usual = snapHz(base.centerHz);
+  const toneSetting = {
+    hz: targets.value.tone_hz ?? floatStartHz() ?? usual,
+    vol: targets.value.tone_vol ?? 0.18,
+    usual,
+  };
+
   const title = (s: Step): string =>
     s.kind === "target"
       ? TARGET_DRILLS.find((d) => d.id === s.drill)?.name ?? s.drill
@@ -346,7 +414,20 @@ export function RoutineRunner({
       case "timer":
         return <TimerStep key={key} step={step} onDone={next} />;
       case "pitch":
-        return <PitchStep key={key} step={step} engine={engine} ensureMic={start} base={base} floor={floor} passage={passage} onDone={next} />;
+        return (
+          <PitchStep
+            key={key}
+            step={step}
+            engine={engine}
+            ensureMic={start}
+            base={base}
+            floor={floor}
+            passage={passage}
+            tone={toneSetting}
+            onTone={targets.set}
+            onDone={next}
+          />
+        );
       case "target":
         return (
           <div key={key}>
@@ -382,7 +463,7 @@ export function RoutineRunner({
         );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i, step, engine, passage, targets.value, base, floor, apiOk]);
+  }, [i, step, engine, passage, targets.value, base, floor, apiOk, toneSetting.hz, toneSetting.vol]);
 
   const elapsed = (performance.now() - t0.current) / 1000;
 

@@ -1,6 +1,7 @@
 import { ArrowUpRight, Feather, Mic, Signal, Square, SunMedium, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
+import type { PracticeTargets } from "../types";
 import { Help } from "../components/Help";
 import type { LiveEngine } from "./engine";
 import { COLORS, useLiveCanvas, type Baseline } from "./shared";
@@ -476,19 +477,22 @@ export function Targets({
   );
 }
 
-/** Weight / resonance targets: saved in settings (they sync), defaulting to the reference women. */
+/** Weight / resonance targets (and the routines' Float tone): saved in settings, so they
+ *  sync. Weight and F2 default to the reference women. */
 export function usePracticeTargets(base: Baseline, apiOk: boolean) {
   const fallback = { weight: Math.round((base.women.w ?? 9) * 2) / 2, f2: Math.round((base.women.f2 ?? 1450) / 10) * 10 };
-  const [value, setValue] = useState(fallback);
+  const [value, setValue] = useState<PracticeTargets & { weight: number; f2: number }>(fallback);
+  const [loaded, setLoaded] = useState(!apiOk);
   useEffect(() => {
     if (!apiOk) return;
     api
       .getSettings()
-      .then((s) => setValue((v) => ({ weight: s.practice_targets?.weight ?? v.weight, f2: s.practice_targets?.f2 ?? v.f2 })))
-      .catch(() => {});
+      .then((s) => setValue((v) => ({ ...v, ...(s.practice_targets ?? {}) })))
+      .catch(() => {})
+      .finally(() => setLoaded(true));
   }, [apiOk]);
   const timer = useRef(0);
-  const set = (t: { weight?: number; f2?: number }) => {
+  const set = (t: PracticeTargets) => {
     setValue((v) => {
       const next = { ...v, ...t };
       window.clearTimeout(timer.current);
@@ -496,5 +500,5 @@ export function usePracticeTargets(base: Baseline, apiOk: boolean) {
       return next;
     });
   };
-  return { value, set };
+  return { value, set, loaded };
 }
