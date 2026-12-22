@@ -1,7 +1,7 @@
 # PyInstaller spec for the Voice Garden analysis server (used by the desktop app).
 # Build:  uv run --with pyinstaller pyinstaller voice-garden-server.spec --noconfirm \
 #             --distpath build/pyinstaller --workpath build/pyinstaller-work
-# NOTE: the result bundles Praat/parselmouth (GPLv3) and ffmpeg, so any copy you
+# NOTE: the result bundles praatfan-gpl and Praat/parselmouth (both GPLv3) and ffmpeg, so any copy you
 # distribute is covered by the GPLv3 (see README).
 import imageio_ffmpeg
 from PyInstaller.utils.hooks import collect_all, collect_submodules
@@ -27,6 +27,9 @@ a = Analysis(
         "python_multipart",
         "certifi",
         *sherpa_hidden,
+        # the analysis engines (praat_engine.py picks one at run time)
+        "praatfan_gpl",
+        "parselmouth",
     ],
     excludes=["tkinter", "matplotlib", "IPython", "pytest"],
     noarchive=False,

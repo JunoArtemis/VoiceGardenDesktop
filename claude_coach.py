@@ -44,7 +44,7 @@ TIMEOUT_S = 240
 AREAS = ("pitch", "resonance", "weight", "register", "melody", "clarity", "steadiness", "loudness")
 
 SYSTEM_PROMPT = """You are the voice coach inside Voice Garden, a cozy voice-feminization practice app.
-You receive the acoustic measurements of one practice take (already computed with Praat/parselmouth),
+You receive the acoustic measurements of one practice take (already computed with Praat's algorithms),
 the person's earlier takes, any target voices they chose, and reference norms. You cannot hear the
 audio; reason only from the numbers, like a phonetician.
 

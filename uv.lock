@@ -178,6 +178,22 @@ wheels = [
 ]
 
 [[package]]
+name = "praatfan-gpl"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f1/1f/01e417666204de8902370b4286a33f962907e52cd13f80b0cc0b65b6eee1/praatfan_gpl-0.2.0-cp39-abi3-macosx_10_12_x86_64.whl", hash = "sha256:d51a3475bee7b87b4cc08dea959c480a34ded7af39ff59f7fb3f25542600864e", size = 1871953, upload-time = "2026-12-17T19:02:39.346Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/74/a893724628a9e4032413526f7ff1b67d0cfd6d5f52f801a85f0190d45cd0/praatfan_gpl-0.2.0-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:06577dcb6ea153560d15946ec9244bd8e107625f7913491ceb31380f8d5ae94f", size = 1411297, upload-time = "2026-12-17T19:02:40.831Z" },
+    { url = "https://files.pythonhosted.org/packages/94/97/886a1484848596fd4ae80fbc755b6de8af43572f7cd0ea0278bceca5edbf/praatfan_gpl-0.2.0-cp39-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:15b9f55e0fe1167a7e75ac2e3adf973f09e1b398c8d083ac50c0995534712a66", size = 1592215, upload-time = "2026-12-17T19:02:42.003Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/c9/e3498d4109e9649a425610067e2fefe27f6b3e6fe6951ddb8541e3bb2d48/praatfan_gpl-0.2.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:fee50d5ad6b1f1e3a4ced5557faeafb4316a89779835e8e924a413c5e19a688c", size = 2108968, upload-time = "2026-12-17T19:02:43.096Z" },
+    { url = "https://files.pythonhosted.org/packages/90/19/f392bb8fc74ad510f51350981f9041d5fe171385ee6b38d744290d4f9040/praatfan_gpl-0.2.0-cp39-abi3-win_amd64.whl", hash = "sha256:9ac80a9ad892a31f6e8739fdb742e3ec5023bcd81f4454ac56650df01d5a934b", size = 1761893, upload-time = "2026-12-17T19:02:44.222Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/28/143140a6d55d012dfe5a48a5d11295b840e3bb92ddc46e3e675ee0f421e6/praatfan_gpl-0.2.0-cp39-abi3-win_arm64.whl", hash = "sha256:0b56fb1bcfcfa0944025e38be2691a1bee48b4ac422527e0695dd6a993d3a8f2", size = 1246255, upload-time = "2026-12-17T19:02:45.328Z" },
+]
+
+[[package]]
 name = "pydantic"
 version = "2.13.5"
 source = { registry = "https://pypi.org/simple" }
@@ -363,6 +379,7 @@ dependencies = [
     { name = "imageio-ffmpeg" },
     { name = "numpy" },
     { name = "praat-parselmouth" },
+    { name = "praatfan-gpl" },
     { name = "python-multipart" },
     { name = "sherpa-onnx" },
     { name = "sherpa-onnx-core" },
@@ -376,6 +393,7 @@ requires-dist = [
     { name = "imageio-ffmpeg", specifier = ">=0.6.0" },
     { name = "numpy", specifier = ">=2.5.0" },
     { name = "praat-parselmouth", specifier = ">=0.4.7" },
+    { name = "praatfan-gpl", specifier = ">=0.2.0" },
     { name = "python-multipart", specifier = ">=0.0.32" },
     { name = "sherpa-onnx", specifier = ">=1.13.8" },
     { name = "sherpa-onnx-core", specifier = ">=1.13.8" },

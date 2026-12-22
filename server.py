@@ -63,6 +63,7 @@ from starlette.concurrency import run_in_threadpool
 
 import analyze as az
 import claude_coach as cc
+import praat_engine
 import stt as speech
 import sync as vsync
 from datastore import DataStore
@@ -299,6 +300,7 @@ def health():
         "backups_dir": str(BACKUPS),
         "app_version": APP_VERSION,
         "ffmpeg": az.ffmpeg_exe(),
+        "engine": praat_engine.engine_name(),
     }
 
 
@@ -635,7 +637,7 @@ def add_clip(
         shutil.rmtree(raw.parent, ignore_errors=True)
         raise HTTPException(422, str(exc)) from exc
     raw.unlink(missing_ok=True)
-    dur = az.load_sound(wav).get_total_duration() if wav.exists() else 0
+    dur = az.load_sound(wav).duration if wav.exists() else 0
     if dur > MAX_CLIP_S + 0.5:
         shutil.rmtree(wav.parent, ignore_errors=True)
         raise HTTPException(400, f"That clip is {dur:.0f} s long — pick a section of {MAX_CLIP_S:.0f} s or less.")
@@ -875,7 +877,7 @@ def stt_transcribe(file: UploadFile = File(...)):  # noqa: B008 - FastAPI idiom
         wav = src.parent / "speech.wav"
         az.prepare_wav(src, wav)
         sound = az.load_sound(wav)
-        dur = sound.get_total_duration()
+        dur = sound.duration
         if dur > MAX_ANSWER_S + 5:
             raise HTTPException(400, "That recording is too long to transcribe here")
         t0 = time.perf_counter()

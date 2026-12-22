@@ -196,10 +196,10 @@ class SpeechToText:
         return out
 
     def transcribe(self, sound) -> str:
-        """`sound`: a parselmouth.Sound. Returns the text (empty if nothing was said)."""
+        """`sound`: a praat_engine.Snd. Returns the text (empty if nothing was said)."""
         if not self.installed():
             raise RuntimeError("The speech model isn't installed yet")
-        x = sound.convert_to_mono().resample(SAMPLE_RATE).values[0].astype(np.float32)
+        x = sound.resample(SAMPLE_RATE).samples.astype(np.float32)
         rec = self._recognizer()
         texts = []
         for piece in self._chunks(x):

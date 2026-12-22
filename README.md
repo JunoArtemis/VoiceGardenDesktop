@@ -47,7 +47,7 @@ The app can also run fully offline as a desktop app:
 
 **All platforms via GitHub:** `.github/workflows/build-desktop.yml` builds Windows (.exe installer), macOS Apple Silicon (.dmg) and Linux (.AppImage), smoke-testing the analysis engine on each. Pushing a `v*` tag also drafts a Release.
 
-**Developers:** `uv run server.py` (API + built dashboard on :8765), `cd dashboard-react && npm run dev` (hot reload, proxies `/api`), `cd desktop && npm start` (Electron in dev mode). See the GPL note below: the packaged app bundles Praat/parselmouth and ffmpeg.
+**Developers:** `uv run server.py` (API + built dashboard on :8765), `cd dashboard-react && npm run dev` (hot reload, proxies `/api`), `cd desktop && npm start` (Electron in dev mode). See the GPL note below: the packaged app bundles praatfan-gpl, Praat/parselmouth and ffmpeg.
 
 ## License
 
@@ -55,11 +55,11 @@ All code and content I wrote — `analyze.py`, the React dashboard, the Claude C
 
 Additionally, in jurisdictions where statements of this kind are legal, I dedicate my own code and content to the **public domain** — you may use it under either the MIT License or as public domain. (I offer this because many countries lack a legal framework for public-domain dedication.) This does **not** apply to the third-party assets credited below.
 
-**Note on the analyzer's GPL dependency:** `analyze.py` uses **Praat** (via the **parselmouth** library) at runtime, both of which are **GPLv3**. The source here contains none of their code and is distributed source-only — you install parselmouth separately (via `uv`) — so this code stays MIT / public domain. **However**, if you distribute a *bundled artifact* that ships Praat/parselmouth together with this code (a compiled binary, a packaged app, a Docker image with them baked in, etc.), that combined work is covered by the **GPLv3** and must be licensed accordingly.
+**Note on the analyzer's GPL dependency:** `analyze.py` runs Praat's algorithms at runtime through **praatfan-gpl** (a Rust re-implementation of Praat, the default) or **Praat** itself via the **parselmouth** library; all of them are **GPLv3**. The source here contains none of their code and is distributed source-only — you install them separately (via `uv`) — so this code stays MIT / public domain. **However**, if you distribute a *bundled artifact* that ships them together with this code (a compiled binary, a packaged app, a Docker image with them baked in, etc.), that combined work is covered by the **GPLv3** and must be licensed accordingly.
 
 ## Credits & third-party assets
 
 - **Reference voices** — the preview clips in `dashboard-react/public/reference-audio/` and the measured values in `reference.json` are derived from the **VCTK Corpus** (CSTR, University of Edinburgh — Veaux, Yamagishi & MacDonald), licensed **CC BY 4.0**. The clips were trimmed and transcoded. These files remain under **CC BY 4.0**. <https://datashare.ed.ac.uk/handle/10283/3443> · <https://creativecommons.org/licenses/by/4.0/>
-- **Praat** (Boersma & Weenink) and **parselmouth** (Jadoul, Thompson & de Boer), both **GPLv3**, power `analyze.py`.
+- **praatfan-gpl** (Cohen Priva), **Praat** (Boersma & Weenink) and **parselmouth** (Jadoul, Thompson & de Boer), all **GPLv3**, power `analyze.py`.
 - **Speech recognition** (optional, downloaded by the app on first use): **NVIDIA Parakeet TDT 0.6B v2**, licensed **CC BY 4.0** (<https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2>), in the int8 ONNX export published by the **sherpa-onnx** project (k2-fsa, **Apache-2.0**), which also provides the engine.
 - Other dependencies (React, Vite, wavesurfer.js, NumPy, …) retain their own respective licenses.

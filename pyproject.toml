@@ -9,6 +9,7 @@ dependencies = [
     "imageio-ffmpeg>=0.6.0",
     "numpy>=2.5.0",
     "praat-parselmouth>=0.4.7",
+    "praatfan-gpl>=0.2.0",
     "python-multipart>=0.0.32",
     "sherpa-onnx>=1.13.8",
     "sherpa-onnx-core>=1.13.8",

@@ -25,7 +25,7 @@ to drive.
 
 **Bootstrap:**
 ```fish
-uv sync                                   # Python deps (parselmouth, numpy) → .venv
+uv sync                                   # Python deps (praatfan-gpl, parselmouth, numpy) → .venv
 cd dashboard-react && npm install         # dashboard deps
 npm run dev                               # → http://localhost:5173
 ```
@@ -615,7 +615,19 @@ the top sections + which annotation file loads.
 
 ## File map
 
-- `analyze.py` — the analyzer (parselmouth). Standard metrics + register/phrasing detail.
+- `analyze.py` — the analyzer. Standard metrics + register/phrasing detail. It never calls a
+  Praat library directly: everything goes through `praat_engine.Snd`.
+- `praat_engine.py` (v0.12.0) — the acoustic engine with two backends: **praatfan-gpl** (Rust
+  re-implementation of Praat; default; the same code is meant to run on Android later) and
+  **parselmouth** (`VG_ENGINE=parselmouth`; also the fallback if praatfan-gpl won't import).
+  Spectrum bins, LTAS and Praat's "To TextGrid (silences)" are written in numpy there for
+  praatfan (the silence detector reproduces Praat's boundaries exactly). `/api/health`
+  reports the engine in use.
+- `scripts/engine_parity.py` — runs full analysis, register/phrases, frame tracks and Live
+  frames with both engines on the 21 reference voices (+ any files given) and checks the
+  gate (pitch 1 Hz, formants 3%, weight 0.5 dB, phrases/endings same). At v0.12.0 every
+  stored number matched exactly except the legacy LTAS tilt (±0.01 dB/kHz). Re-run it
+  whenever either engine is upgraded.
 - `recordings.json` — source of truth.
 - `dashboard-react/`
   - `public/` — served data: `recordings.json`, `analysis/<id>.json`, `audio/`; **plus
