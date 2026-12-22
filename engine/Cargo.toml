@@ -1,0 +1,37 @@
+[package]
+name = "vg-engine"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Voice Garden's voice analysis (a port of analyze.py) on praatfan-core-rs: one engine for the desktop tests, the browser (WebAssembly) and Android."
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = []
+# reading audio files (WAV/FLAC/MP3/OGG) from disk: the test CLI only
+file-io = ["praatfan-core-rs/file-io"]
+
+[dependencies]
+# praatfan-gpl 0.2.0 (the same code as the Python wheel the desktop uses)
+praatfan-core-rs = { git = "https://github.com/ucpresearch/praatfan-core-rs", rev = "008db8545f882f0c52abf9422528ea4a4becfc6a", default-features = false }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+js-sys = "0.3"
+
+[[bin]]
+name = "vg-analyze"
+required-features = ["file-io"]
+
+[profile.release]
+opt-level = 3
+lto = true
+
+# The browser build favours size; see build-wasm.sh.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"

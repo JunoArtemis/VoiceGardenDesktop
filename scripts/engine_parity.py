@@ -1,6 +1,13 @@
 """Compare the two analysis engines (parselmouth vs praatfan-gpl) on real voices.
 
     .venv/bin/python scripts/engine_parity.py [extra audio files...]
+    .venv/bin/python scripts/engine_parity.py --rust [extra audio files...]
+    .venv/bin/python scripts/engine_parity.py --wasm [extra audio files...]
+
+The second form checks the Rust port (engine/, built with
+`cargo build --release --features file-io` in engine/) against the Python running
+on praatfan-gpl, on the same decoded WAV files; the third runs the browser build
+(dashboard-react/src/engine/pkg, rebuilt by engine/build-wasm.sh) in Node.
 
 Runs the full take analysis, the register/phrase analysis, the per-frame pitch track
 and the Live tab's rolling-window frames on the 21 reference voices (plus any files
@@ -134,10 +141,92 @@ def compare(a: dict, b: dict) -> bool:
     return all_ok
 
 
+def run_rust(wavs: list[Path], names: list[str], wasm: bool = False) -> dict:
+    if wasm:
+        cmd = ["node", str(ROOT / "engine" / "wasm-cli.mjs")]
+        label = "vg-engine (WebAssembly, in Node)"
+    else:
+        exe = ROOT / "engine" / "target" / "release" / "vg-analyze"
+        if not exe.exists():
+            sys.exit("build the Rust engine first: cd engine && cargo build --release --features file-io")
+        cmd = [str(exe)]
+        label = "vg-engine (Rust, native)"
+    res: dict = {"engine": label, "clips": {}}
+    for wav, name in zip(wavs, names):
+        take = json.loads(subprocess.run([*cmd, "take", str(wav), str(FLOOR)], check=True,
+                                         capture_output=True, text=True).stdout)
+        live = json.loads(subprocess.run([*cmd, "live", str(wav)], check=True,
+                                         capture_output=True, text=True).stdout)
+        res["clips"][name] = {
+            "metrics": take["metrics"], "register": take["register"],
+            "phrases": [{k: p.get(k) for k in ("start", "end", "ending_kind", "ending_drop_st")}
+                        for p in take["detail"]["phrases"]],
+            "frames": take["detail"]["frames"]["hz"], "live": live["live"],
+            "secs_full": round(take["secs"], 2), "ms_live": round(live["ms_live"], 1),
+            "_full": take,
+        }
+        print(f"  rust: {name} {take['secs']:.1f}s", flush=True)
+    return res
+
+
+def deep_diff(a: dict, b: dict) -> int:
+    """Every field of the stored results, not just the gate's: prints what differs."""
+    worst: dict = {}
+
+    def walk(x, y, path):
+        if isinstance(x, dict):
+            for k in x:
+                walk(x[k], (y or {}).get(k) if isinstance(y, dict) else None, f"{path}.{k}")
+        elif isinstance(x, list):
+            if not isinstance(y, list) or len(x) != len(y):
+                worst[path] = ("length", len(x), len(y) if isinstance(y, list) else y)
+                return
+            for u, v in zip(x, y):
+                walk(u, v, path + "[]")
+        elif isinstance(x, (int, float)) and not isinstance(x, bool):
+            if not isinstance(y, (int, float)) or isinstance(y, bool):
+                worst[path] = ("missing", x, y)
+                return
+            d = abs(x - y)
+            if d > 0 and (path not in worst or worst[path][0] == "diff" and d > worst[path][1]):
+                worst[path] = ("diff", d, x, y)
+        elif x != y:
+            worst[path] = ("not equal", x, y)
+
+    for name, ra in a["clips"].items():
+        rb = b["clips"][name]
+        walk({"metrics": ra["metrics"], "register": ra["register"], "frames": ra["frames"], "live": ra["live"]},
+             {"metrics": rb["metrics"], "register": rb["register"], "frames": rb["frames"], "live": rb["live"]}, "")
+    for k, v in sorted(worst.items()):
+        print(f"  {k}: {v}")
+    print(f"fields that differ anywhere: {len(worst)}")
+    return len(worst)
+
+
 def main() -> None:
     if len(sys.argv) > 2 and sys.argv[1] == "--worker":
         worker(Path(sys.argv[2]), sys.argv[3:])
         return
+    if len(sys.argv) > 1 and sys.argv[1] in ("--rust", "--wasm"):
+        sys.path.insert(0, str(ROOT))
+        from analyze import to_wav_mono
+        files = REFS + [Path(f).resolve() for f in sys.argv[2:]]
+        with tempfile.TemporaryDirectory() as td:
+            wavs, names = [], []
+            for f in files:  # decode once, so both sides analyze the very same samples
+                w = to_wav_mono(f)
+                dst = Path(td) / (f.stem + ".wav")
+                w.replace(dst)
+                wavs.append(dst)
+                names.append(dst.name)
+            pa = Path(td) / "a.json"
+            run_engine("praatfan", wavs, pa)
+            a = json.loads(pa.read_text())
+            b = run_rust(wavs, names, wasm=sys.argv[1] == "--wasm")
+        ok = compare(a, b)
+        print()
+        deep_diff(a, b)
+        sys.exit(0 if ok else 1)
     files = REFS + [Path(f).resolve() for f in sys.argv[1:]]
     with tempfile.TemporaryDirectory() as td:
         pa, pb = Path(td) / "a.json", Path(td) / "b.json"

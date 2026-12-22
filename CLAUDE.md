@@ -628,6 +628,23 @@ the top sections + which annotation file loads.
   gate (pitch 1 Hz, formants 3%, weight 0.5 dB, phrases/endings same). At v0.12.0 every
   stored number matched exactly except the legacy LTAS tilt (±0.01 dB/kHz). Re-run it
   whenever either engine is upgraded.
+- `engine/` (Rust crate `vg-engine`) — a line-by-line port of analyze.py's analysis
+  (clean pitch, vowel formants, corrected H1*–A3* weight, HNR/jitter/shimmer/loudness,
+  phrases, register/endings, Live frames) on praatfan-core-rs (pinned git rev = the
+  praatfan-gpl 0.2.0 wheel). One implementation for the phone: WebAssembly in the
+  browser/WebView now, native Android (monitor service) later. **Keep it in step with
+  analyze.py**: any change to the analysis must be made in both, then
+  `scripts/engine_parity.py --rust` (native; `cargo build --release --features file-io`
+  in engine/) and `--wasm` (the committed browser build, run in Node) must show
+  "fields that differ anywhere: 0". At the first port every stored field matched on all
+  24 clips, Live frames included.
+  - Browser build: `engine/build-wasm.sh` → `dashboard-react/src/engine/pkg/` (committed,
+    ~720 KB, so the app builds without Rust). Needs the wasm32 target and
+    wasm-bindgen-cli 0.2.130 (pinned in Cargo.toml; the versions must match).
+  - `dashboard-react/src/engine/index.ts` runs it in a Web Worker: `analyzeTake`,
+    `liveFrame`, `registerFromFrames`, `resample` (Praat's). Not wired into any screen
+    yet; it is the base for the phone's local back end (Android plan, phase 3). Measured:
+    a 10 s take ~3 s and a Live frame ~19 ms in Chromium on a 2-core VM.
 - `recordings.json` — source of truth.
 - `dashboard-react/`
   - `public/` — served data: `recordings.json`, `analysis/<id>.json`, `audio/`; **plus
