@@ -387,9 +387,13 @@ export interface SyncthingInfo {
   found: boolean;
   config_dir: string | null;
   folders: SyncthingFolder[];
+  /** the Android app: no Syncthing settings to read; the person picks the folder */
+  phone?: boolean;
 }
 export interface SyncFolderInfo {
   folder: string;
+  /** how the folder reads on the phone ("Sync/Voice Garden") */
+  folder_label?: string;
   writable: boolean;
   syncthing_folder: string | null;
   has_pool: boolean;
@@ -410,6 +414,9 @@ export const getSyncStatus = () =>
   fetch(`${base()}/sync/status`, { cache: "no-store" }).then((r) => json<SyncStatus>(r));
 export const getSyncthing = () =>
   fetch(`${base()}/sync/syncthing`, { cache: "no-store" }).then((r) => json<SyncthingInfo>(r));
+/** Android: open the system folder picker; null if cancelled. */
+export const pickSyncFolder = () =>
+  sendJson("POST", `${base()}/sync/pick`).then((r) => json<{ folder: string | null; label?: string }>(r));
 export const inspectSyncFolder = (folder: string) =>
   sendJson("POST", `${base()}/sync/inspect`, { folder }).then((r) => json<SyncFolderInfo>(r));
 export const createSyncPool = (folder: string, name: string, device_name: string) =>

@@ -3,6 +3,7 @@ import { Help } from "./Help";
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../api";
 import { isLocalMode } from "../local/install";
+import { isNative } from "../local/native";
 import { SyncPanel } from "./SyncPanel";
 
 // Your data: export everything to a .zip, import an export (merge or
@@ -126,7 +127,7 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
       </div>
 
       {/* sync on the phone comes in a later phase */}
-      {!isLocalMode() && <SyncPanel onChanged={onChanged} />}
+      {(!isLocalMode() || isNative()) && <SyncPanel onChanged={onChanged} />}
 
       <div className="dp-grid">
         <div className="dp-card has-help">

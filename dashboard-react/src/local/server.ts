@@ -2,13 +2,14 @@
 // the IndexedDB data folder, with analysis by the WebAssembly engine. install.ts
 // routes the app's own fetch() calls here, so the screens work unchanged.
 //
-// Not here yet: sync (phase 4) and speech-to-text (phase 5) answer "not on this
-// device", and the screens hide them.
+// Not here yet: speech-to-text (phase 5) answers "not on this device", and the
+// screens hide it. Sync runs only inside the Android app (it needs the folder picker).
 import * as engine from "../engine";
 import { setMediaUrl } from "../media";
 import { ANALYSIS_RATE, decodeMono, DecodeError, encodeWav } from "./decode";
 import { claudeAnalyze, claudeConverse, claudeStatus, CoachError, setClaudeKey } from "./coach";
-import { scheduleReminders } from "./native";
+import { androidPoolHost, isNative, pickPoolFolder, scheduleReminders } from "./native";
+import { SyncEngine, SyncError } from "./sync";
 import { DEFAULT_SETTINGS, settings, writeSettings } from "./settings";
 import { COLLECTIONS, ImportError, forgetFingerprint, locked, nowIso, store, today, type Entry, type Kind } from "./store";
 import { backups, vfs } from "./vfs";
@@ -598,6 +599,64 @@ on("DELETE", "passages/{id}", async (_r, m) =>
   }),
 );
 
+// ---------------------------------------------- sync with your computers ---
+// The same pool as the desktop (sync.ts is a port of sync.py), in the folder
+// Syncthing-Fork shares on this phone. Only inside the Android app.
+let SYNC: SyncEngine | null = null;
+let syncReady: Promise<SyncEngine | null> = Promise.resolve(null); // set at start-up
+const sync = async () => {
+  const s = await syncReady;
+  if (!s) throw new HttpError(404, "Sync works in the Android app.");
+  return s;
+};
+const syncDo = async <T,>(fn: () => Promise<T>): Promise<T> => {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof SyncError) throw new HttpError(400, e.message);
+    throw e;
+  }
+};
+const backupBeforeSync = () =>
+  locked(async () => ((await store.hasUserData()) ? store.backup("auto-before-sync", APP_VERSION) : null));
+on("GET", "sync/status", async () => (await sync()).status());
+// no Syncthing config to read on a phone: the person picks the folder instead
+on("GET", "sync/syncthing", async () => ({ found: false, config_dir: null, folders: [], phone: true }));
+on("POST", "sync/pick", async () => {
+  await sync();
+  const uri = await pickPoolFolder();
+  return uri ? { folder: uri, label: androidPoolHost.label(uri) } : { folder: null };
+});
+on("POST", "sync/inspect", async (req) => {
+  const folder = String((await body(req)).folder ?? "");
+  const s = await sync();
+  return syncDo(() => s.inspect(folder));
+});
+on("POST", "sync/create", async (req) => {
+  const b = await body(req);
+  const s = await sync();
+  const backup = await backupBeforeSync();
+  return { ...(await syncDo(() => s.create(String(b.folder ?? ""), String(b.name ?? ""), String(b.device_name ?? "")))), backup };
+});
+on("POST", "sync/join", async (req) => {
+  const b = await body(req);
+  const s = await sync();
+  const backup = await backupBeforeSync(); // joining merges the pool into this garden
+  return { ...(await syncDo(() => s.join(String(b.folder ?? ""), String(b.device_name ?? "")))), backup };
+});
+on("POST", "sync/pause", async (req) => (await sync()).setPaused(!!((await body(req)).paused ?? true)));
+on("POST", "sync/now", async () => {
+  (await sync()).nudge(0);
+  return (await sync()).status();
+});
+on("POST", "sync/leave", async () => (await sync()).leave());
+on("POST", "sync/held", async (req) => {
+  const action = (await body(req)).action;
+  if (action !== "apply" && action !== "restore") throw new HttpError(400, "action must be apply or restore");
+  return (await sync()).resolveHeld(action);
+});
+on("PUT", "sync/device", async (req) => (await sync()).renameDevice(String((await body(req)).name ?? "")));
+
 // export / import / backups / trash
 const zipResponse = (blob: Blob, name: string) =>
   new Response(blob, { headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${name}"` } });
@@ -658,10 +717,12 @@ export async function handle(req: Request, path: string, url: URL): Promise<Resp
         const m = re.exec(sub);
         if (m && method === req.method) {
           const out = await h(req, m, url);
+          // after anything that changes data, let sync send it soon (debounced)
+          if (req.method !== "GET" && !sub.startsWith("sync") && !sub.startsWith("live")) SYNC?.nudge(3);
           return out instanceof Response ? out : ok(out);
         }
       }
-      return ok({ detail: sub.startsWith("sync") ? "Sync isn't on the phone version yet." : "Not found" }, 404);
+      return ok({ detail: sub.startsWith("sync") ? "Sync works in the Android app." : "Not found" }, 404);
     }
     if (req.method !== "GET") return null;
     // the data folder's own files (lists, analysis detail, audio) as the desktop serves them
@@ -685,7 +746,30 @@ export async function handle(req: Request, path: string, url: URL): Promise<Resp
 
 /** First start: background upkeep the desktop does at launch. */
 export async function startup() {
+  if (isNative()) syncReady = startSync().catch((e) => {
+    console.error("sync start", e);
+    return null;
+  });
   await store.passages();
   await refreshRegisters();
   await refreshReminder().catch(() => {});
+}
+
+async function startSync(): Promise<SyncEngine> {
+  SYNC = await new SyncEngine({
+    host: androidPoolHost,
+    appVersion: () => APP_VERSION,
+    platform: "Android",
+    defaultName: "Android phone",
+    // another device moved the floor: follow it here
+    onSettings: async (keys) => {
+      if (keys.has("register_floor")) await refreshRegisters();
+    },
+    onData: async (kinds) => {
+      exposedOnce.clear(); // files may have been replaced under the same names
+      if (kinds.has("log")) await refreshReminder().catch(() => {});
+    },
+  }).init();
+  SYNC.start();
+  return SYNC;
 }

@@ -668,12 +668,27 @@ the top sections + which annotation file loads.
     (`window.voiceGardenShare`, used by `api.saveDownload`); the daily reminder is local
     notifications for the next 7 days at `reminder_time`, rescheduled at start-up, on a
     time change and after a routine is logged (today's is skipped once the daily is done).
-  - Not on the phone yet: sync (routes answer 404 with a message; the Sync panel is
-    hidden), offline STT (`/api/stt/status` says off), the everyday monitor.
+  - **Sync (v0.14.0, phase 4):** `src/local/sync.ts` is a line-by-line port of sync.py
+    (same pool format, same rules; keep the two in step). It reaches the pool through a
+    `PoolFs`; on Android that's `androidPoolHost` in native.ts → `PoolFolderPlugin.java`
+    (Storage Access Framework: the person picks the folder Syncthing-Fork shares once,
+    the permission is kept; only phone storage / SD card, whose document ids are
+    `<volume>:<path>`). Runs only inside the app (`isNative()`); the routes wait for the
+    engine to start. Rounds every 20 s while the app is open and 3 s after a change.
+    A Capacitor plugin proxy answers to `then`, so never resolve a promise to the bare
+    proxy (native.ts keeps it in a `{ p }` box).
+  - Sync test: `scripts/test_sync.py --phone windows` (any of mac, windows, laptop,
+    friend; comma-separate for several) swaps that computer for the phone engine, run in
+    Node by `dashboard-react/scripts/sync-peer.ts` (fake-indexeddb) through
+    `scripts/phone_peer.py`. Needs Node ≥ 22 (`VG_NODE` picks the binary). All roles pass.
+  - Not on the phone yet: offline STT (`/api/stt/status` says off), the everyday monitor.
   - `dashboard-react/android/` is the generated Capacitor project (committed). Changes
     made by hand: RECORD_AUDIO / MODIFY_AUDIO_SETTINGS / POST_NOTIFICATIONS in the
     manifest, version name/code read from `desktop/package.json` in app/build.gradle,
-    launcher icons + splash from `public/favicon.svg`, `ic_stat_voice_garden` drawable.
+    launcher icons + splash from `public/favicon.svg`, `ic_stat_voice_garden` drawable,
+    `PoolFolderPlugin` registered in MainActivity, and the foojay toolchain resolver in
+    settings.gradle (the plugins want a Java 21 toolchain; Android Studio ships 25).
+  - On a Mac with Android Studio: double-click `build-android.command` → `dist-android/`.
   - Build: `npm run android` (= `build:mobile` into `dist-mobile/` + `cap sync android`;
     the Capacitor CLI needs Node 24+), then Gradle. `.github/workflows/build-android.yml`
     does it all and uploads a debug-signed APK (manual run or a `v*` tag).

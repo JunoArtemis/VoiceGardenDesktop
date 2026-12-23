@@ -27,7 +27,7 @@ export const JSON_FILES = [
 export const DIRS = ["audio", "analysis", "originals", "targets", "lab", "mimic", "convo", "drills"];
 const AUTO_BACKUPS_KEPT = 12;
 
-const NORTH_WIND =
+export const NORTH_WIND =
   "The North Wind and the Sun were disputing which was the stronger, when a traveler came " +
   "along wrapped in a warm cloak. They agreed that the one who first succeeded in making the " +
   "traveler take his cloak off should be considered stronger than the other. Then the North " +

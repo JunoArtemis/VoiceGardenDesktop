@@ -1,6 +1,7 @@
 """Sync engine test: several simulated computers sharing one pool folder.
 
     uv run python scripts/test_sync.py
+    uv run python scripts/test_sync.py --phone windows    # that computer is the phone app
 
 No Syncthing needed — the computers share the same folder directly, which is
 what Syncthing makes happen between real machines. Run from the repo root.
@@ -16,6 +17,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -116,8 +118,24 @@ class Computer:
                         assert (self.data / e[f]).is_file(), f"{self.name} {kind} #{e['id']} missing {e[f]}"
 
 
+def _canon(x):
+    """Numbers as values (172.0 == 172): the phone app's JSON doesn't keep a trailing .0."""
+    if isinstance(x, float) and x.is_integer():
+        return int(x)
+    if isinstance(x, list):
+        return [_canon(v) for v in x]
+    if isinstance(x, dict):
+        return {k: _canon(v) for k, v in x.items()}
+    return x
+
+
+def _canon_view(v: dict) -> dict:
+    return {k: (_canon(rows) if k == "settings" else sorted(json.dumps(_canon(json.loads(r)), sort_keys=True) for r in rows))
+            for k, rows in v.items()}
+
+
 def same(*cs: Computer) -> None:
-    views = [c.view() for c in cs]
+    views = [_canon_view(c.view()) for c in cs]
     for c, v in zip(cs[1:], views[1:]):
         for k in views[0]:
             if v[k] != views[0][k]:
@@ -138,13 +156,44 @@ def count(c: Computer, kind: str) -> int:
     return len(c.eng._items(kind))
 
 
-def main() -> None:
+@contextmanager
+def older_version(c, kind: str):
+    """`c` acts like an older app that doesn't know `kind` yet."""
+    if getattr(c, "is_phone", False):
+        c.skip_kind(kind)
+        try:
+            yield
+        finally:
+            c.skip_kind(None)
+        return
+    real_valid = vsync.SyncEngine._valid
+    vsync.SyncEngine._valid = staticmethod(lambda op: real_valid(op) and op.get("kind") != kind)
+    try:
+        yield
+    finally:
+        vsync.SyncEngine._valid = staticmethod(real_valid)
+
+
+def main(phones: set[str] = frozenset()) -> None:
     base = Path(tempfile.mkdtemp(prefix="vg-synctest-"))
+    made = []
+
+    def computer(name: str):
+        if name in phones:
+            from phone_peer import PhoneComputer
+            c = PhoneComputer(base, name)
+        else:
+            c = Computer(base, name)
+        made.append(c)
+        return c
+
+    if phones:
+        print("phone:", ", ".join(sorted(phones)))
     try:
         pool_dir = base / "Syncthing" / "VoiceGarden"
         pool_dir.mkdir(parents=True)
         (pool_dir / ".stfolder").mkdir()
-        a, b, c = Computer(base, "mac"), Computer(base, "windows"), Computer(base, "laptop")
+        a, b, c = computer("mac"), computer("windows"), computer("laptop")
 
         # --- A has data before sync starts
         shared_audio = secrets.token_bytes(5000)
@@ -276,7 +325,7 @@ def main() -> None:
         # --- independence: a second person's pool never mixes with this one
         other_dir = base / "Syncthing" / "FriendsGarden"
         other_dir.mkdir()
-        d = Computer(base, "friend")
+        d = computer("friend")
         d.add("take", label="friend's take")
         d.eng.create(str(other_dir), "Friend")
         d.sync()
@@ -364,12 +413,8 @@ def main() -> None:
         a.store.save_items("log", items)
         rounds(a)
         n_before = len(b.store.items("log"))
-        real_valid = vsync.SyncEngine._valid
-        vsync.SyncEngine._valid = staticmethod(lambda op: real_valid(op) and op.get("kind") != "log")
-        try:
+        with older_version(b, "log"):
             rounds(b)  # the "old" b reads past the new log entry without applying it
-        finally:
-            vsync.SyncEngine._valid = staticmethod(real_valid)
         assert len(b.store.items("log")) == n_before
         rounds(b)
         assert len(b.store.items("log")) == n_before, "same version must not re-read"
@@ -391,8 +436,15 @@ def main() -> None:
         print(f"\nAll sync checks passed · {len(logs)} logs, "
               f"{sum(p.stat().st_size for p in logs) / 1024:.1f} KB of change history")
     finally:
+        for x in made:
+            if hasattr(x, "close"):
+                x.close()
         shutil.rmtree(base, ignore_errors=True)
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--phone", action="append", default=[],
+                    help="this computer (mac, windows, laptop, friend) runs the phone app's sync engine")
+    main(set(sum((x.split(",") for x in ap.parse_args().phone), [])))

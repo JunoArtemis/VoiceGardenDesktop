@@ -1,7 +1,8 @@
 import "../desktop";
 import { useCallback, useEffect, useState } from "react";
-import { CircleCheck, Laptop, RefreshCw } from "lucide-react";
+import { CircleCheck, Laptop, RefreshCw, Smartphone } from "lucide-react";
 import * as api from "../api";
+import { isNative } from "../local/native";
 import { Help } from "./Help";
 
 // Sync between your own computers through a folder Syncthing shares.
@@ -43,6 +44,9 @@ const folderNote = (f: api.SyncthingFolder) =>
             : `shared with ${f.shared_with} other computer${f.shared_with === 1 ? "" : "s"}`;
 
 export function SyncPanel({ onChanged }: { onChanged: () => void }) {
+  // the Android app: Syncthing-Fork shares the folder; Android's picker chooses it
+  const phone = isNative();
+  const here = phone ? "this phone" : "this computer";
   const [st, setSt] = useState<api.SyncStatus | null>(null);
   const [mode, setMode] = useState<"create" | "join" | null>(null);
   const [stFolders, setStFolders] = useState<api.SyncthingInfo | null>(null);
@@ -77,7 +81,7 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
     setInfoErr(null);
     setFolder("");
     setDevName(st?.device.name || st?.suggested_name || "");
-    setPoolName(st ? `${st.suggested_name}'s Voice Garden`.replace(/^this computer's /, "My ") : "");
+    setPoolName(st ? `${st.suggested_name}'s Voice Garden`.replace(/^(this computer|Android phone)'s /, "My ") : "");
     api.getSyncthing().then(setStFolders).catch(() => setStFolders(null));
   }
 
@@ -88,6 +92,15 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
     if (!path.trim()) return;
     try {
       setInfo(await api.inspectSyncFolder(path.trim()));
+    } catch (e) {
+      setInfoErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function choosePhoneFolder() {
+    try {
+      const r = await api.pickSyncFolder();
+      if (r.folder) pick(r.folder);
     } catch (e) {
       setInfoErr(e instanceof Error ? e.message : String(e));
     }
@@ -116,7 +129,7 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
         ok: true,
         text:
           mode === "create"
-            ? "Pool started. Your garden is being copied into the shared folder. Now join it from your other computers."
+            ? `Pool started. Your garden is being copied into the shared folder. Now join it from your other ${phone ? "devices" : "computers"}.`
             : `Joined “${r.pool?.name}”. Your garden is being combined with the pool${r.backup ? " (a backup was made first)" : ""}.`,
       });
       onChanged();
@@ -163,7 +176,7 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
           </span>
         </div>
         <p className="sy-line">
-          Pool <b>{st.pool.name || "Voice Garden"}</b> · this computer is{" "}
+          Pool <b>{st.pool.name || "Voice Garden"}</b> · {here} is{" "}
           {renaming !== null ? (
             <span className="sy-rename">
               <input value={renaming} onChange={(e) => setRenaming(e.target.value)} maxLength={60} autoFocus />
@@ -202,7 +215,7 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
               {Object.entries(st.held.kinds)
                 .map(([k, n]) => `${n} ${KIND_WORD[k] ?? k}`)
                 .join(", ")}{" "}
-              disappeared from this computer at once.
+              disappeared from {here} at once.
             </b>{" "}
             That can happen after restoring an older backup. Remove them from your other computers too? (They'd go to
             each computer's “recently removed”.)
@@ -228,8 +241,13 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
             {st.devices.map((d) => (
               <tr key={d.id} className={d.left ? "sy-left" : undefined}>
                 <td>
-                  <Laptop size={14} aria-hidden className="inline-icon" /> <b>{d.name}</b>
-                  {d.me && <span className="cap"> (this computer)</span>}
+                  {d.platform === "Android" ? (
+                    <Smartphone size={14} aria-hidden className="inline-icon" />
+                  ) : (
+                    <Laptop size={14} aria-hidden className="inline-icon" />
+                  )}{" "}
+                  <b>{d.name}</b>
+                  {d.me && <span className="cap"> ({here})</span>}
                 </td>
                 <td className="dp-why">
                   {d.platform}
@@ -242,8 +260,8 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
         </table>
         {st.devices.filter((d) => !d.left).length < 2 && (
           <p className="cap">
-            Only this computer so far. On your other computer, wait for Syncthing to bring the folder over, then choose{" "}
-            <b>Join my pool</b> there.
+            Only {here} so far. On your other {phone ? "device" : "computer"}, wait for Syncthing to bring the folder over,
+            then choose <b>Join my pool</b> there.
           </p>
         )}
 
@@ -256,10 +274,10 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
           </button>
           {confirmLeave ? (
             <span className="dp-confirm">
-              Stop syncing this computer? Nothing is deleted here or on your other computers.
+              Stop syncing {here}? Nothing is deleted here or on your other devices.
               <button
                 onClick={() => {
-                  act(api.leaveSync(), "This computer left the pool. Your garden here is untouched.");
+                  act(api.leaveSync(), `${phone ? "This phone" : "This computer"} left the pool. Your garden here is untouched.`);
                   setConfirmLeave(false);
                 }}
               >
@@ -275,8 +293,10 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
         </div>
         {msg && <p className={msg.ok ? "dp-ok" : "ntm-err"}>{msg.text}</p>}
         <p className="cap dp-note">
-          Changes show up within about half a minute while Voice Garden and Syncthing run on both computers. Anything
-          removed on one goes to “Recently removed” on the others, so nothing gets lost by accident.
+          {phone
+            ? "Changes show up within about half a minute while Voice Garden is open here and Syncthing-Fork is running. "
+            : "Changes show up within about half a minute while Voice Garden and Syncthing run on both computers. "}
+          Anything removed on one device goes to “Recently removed” on the others, so nothing gets lost by accident.
         </p>
       </div>
     );
@@ -295,14 +315,30 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
       <h4>
         <RefreshCw size={16} aria-hidden className="inline-icon" /> Sync
       </h4>
-      <p>Keep the same garden on all your computers, through Syncthing.</p>
+      <p>{phone ? "Keep the same garden here and on your computers, through Syncthing." : "Keep the same garden on all your computers, through Syncthing."}</p>
 
       {mode === null && (
         <>
           <button className="coach-link" onClick={() => setShowHow((s) => !s)}>
             {showHow ? "hide setup steps" : "how to set it up"}
           </button>
-          {showHow && (
+          {showHow && phone && (
+            <ol className="sy-how">
+              <li>
+                Install <b>Syncthing-Fork</b> on this phone (from F-Droid or its GitHub page; the old Syncthing app in
+                the Play Store has stopped) and pair it with a computer that already syncs your pool.
+              </li>
+              <li>
+                On that computer, in Syncthing, share your Voice Garden folder with the phone. Accept it in Syncthing-Fork
+                and keep it in the phone's storage, e.g. a folder called <i>Voice Garden</i>.
+              </li>
+              <li>
+                Wait until Syncthing-Fork says the folder is up to date, then come back here: <b>Join my pool</b> and
+                choose that folder.
+              </li>
+            </ol>
+          )}
+          {showHow && !phone && (
             <ol className="sy-how">
               <li>
                 Install <b>Syncthing</b> on each computer (from syncthing.net: “Syncthing for macOS” on a Mac, the
@@ -336,7 +372,17 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
           <p>
             <b>{mode === "create" ? "1. Choose the folder Syncthing shares" : "1. Choose the shared folder that holds your pool"}</b>
           </p>
-          {folders.length > 0 && (
+          {phone && (
+            <div className="sy-pick">
+              <button className="ntm-cancel dp-small" onClick={choosePhoneFolder}>
+                {info ? "Choose another folder…" : "Choose the Syncthing folder…"}
+              </button>
+              {info?.folder_label && (
+                <code>{info.folder_label}</code>
+              )}
+            </div>
+          )}
+          {!phone && folders.length > 0 && (
             <div className="sy-folders">
               {folders.map((f) => (
                 <label key={f.id + f.path} className={usable(f) ? undefined : "sy-dim"}>
@@ -354,10 +400,10 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
               ))}
             </div>
           )}
-          {stFolders && !stFolders.found && (
+          {!phone && stFolders && !stFolders.found && (
             <p className="cap">Couldn't find Syncthing's settings here, so pick the folder yourself.</p>
           )}
-          <div className="sy-pick">
+          {!phone && <div className="sy-pick">
             {window.voiceGardenDesktop && (
               <button className="ntm-cancel dp-small" onClick={browse}>
                 Choose a folder…
@@ -371,7 +417,7 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
               onBlur={(e) => e.target.value !== info?.folder && pick(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && pick(folder)}
             />
-          </div>
+          </div>}
           {infoErr && <p className="ntm-err">{infoErr}</p>}
           {info && (
             <div className="sy-info">
@@ -383,8 +429,10 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
                 </p>
               ) : (
                 <p className="sy-warn">
-                  This folder doesn't look like it's shared by Syncthing (no <code>.stfolder</code> marker). It still
-                  works if something else syncs it between your computers.
+                  {phone
+                    ? "This doesn't look like the top of a Syncthing folder (no .stfolder marker). Pick the folder Syncthing-Fork shares itself, not a folder inside it."
+                    : <>This folder doesn't look like it's shared by Syncthing (no <code>.stfolder</code> marker). It still
+                  works if something else syncs it between your computers.</>}
                 </p>
               )}
               {mode === "create" && info.has_pool && (
@@ -398,7 +446,7 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
               {mode === "join" && !info.has_pool && !info.error && (
                 <p className="sy-warn">
                   No Voice Garden pool here yet. Start one on your first computer, then give Syncthing a minute to bring
-                  the folder here.
+                  the folder here{phone ? " (Syncthing-Fork shows when it's up to date)" : ""}.
                 </p>
               )}
               {mode === "join" && info.pool && (
@@ -408,7 +456,7 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
                   {info.pool.created && <> · {new Date(info.pool.created).toLocaleDateString()}</>}
                   {info.pool.devices.length > 0 && (
                     <div className="cap">
-                      computers: {info.pool.devices.map((d) => d.name + (d.left ? " (left)" : "")).join(", ")}
+                      devices: {info.pool.devices.map((d) => d.name + (d.left ? " (left)" : "")).join(", ")}
                     </div>
                   )}
                   {info.pool.too_new && <p className="ntm-err">Made by a newer Voice Garden. Update this app first.</p>}
@@ -429,13 +477,13 @@ export function SyncPanel({ onChanged }: { onChanged: () => void }) {
                   </label>
                 )}
                 <label>
-                  this computer <input value={devName} onChange={(e) => setDevName(e.target.value)} maxLength={60} />
+                  {here} <input value={devName} onChange={(e) => setDevName(e.target.value)} maxLength={60} />
                 </label>
               </div>
               <p className="cap">
                 {mode === "create"
                   ? "Everything in your garden is copied into the folder (this can take a minute the first time)."
-                  : "Your garden here is combined with the pool: what's here is added to it and what's in it comes here, and the same recording is never doubled. A backup of this computer's garden is made first."}
+                  : `Your garden here is combined with the pool: what's here is added to it and what's in it comes here, and the same recording is never doubled. A backup of ${here}'s garden is made first.`}
               </p>
             </>
           )}

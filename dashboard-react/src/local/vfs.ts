@@ -60,6 +60,12 @@ export const vfs = {
     const r = (await wrap((await store(FILES, "readonly")).get(norm(path)))) as FileRec | undefined;
     return r ? r.data : null;
   },
+  /** size in bytes + last write time (ms), or null if there's no such file */
+  async stat(path: string): Promise<{ size: number; mtime: number } | null> {
+    const r = (await wrap((await store(FILES, "readonly")).get(norm(path)))) as FileRec | undefined;
+    if (!r) return null;
+    return { size: typeof r.data === "string" ? new Blob([r.data]).size : r.data.size, mtime: r.mtime };
+  },
   async exists(path: string): Promise<boolean> {
     return (await wrap((await store(FILES, "readonly")).count(norm(path)))) > 0;
   },
