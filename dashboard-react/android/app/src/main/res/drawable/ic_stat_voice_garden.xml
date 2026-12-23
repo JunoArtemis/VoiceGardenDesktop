@@ -1,0 +1,6 @@
+<!-- Voice Garden sprout, for notifications (Android tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="16" android:viewportHeight="16">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M7.2,14.5 L7.2,9.9 C5,10.1 1.8,8.6 1.6,4.2 C5,4 7.4,6.1 7.9,8.6 C8.6,4.6 11,1.6 14.6,1.6 C14.6,5.2 12.2,7.6 8.8,7.9 L8.8,14.5 Z"/>
+</vector>

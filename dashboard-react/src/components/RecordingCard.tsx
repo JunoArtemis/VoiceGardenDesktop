@@ -1,4 +1,5 @@
 import type { Recording } from "../types";
+import { mediaUrl } from "../media";
 import { fmt } from "../zones";
 import { BookOpen } from "lucide-react";
 import { WaveformPlayer } from "./WaveformPlayer";
@@ -53,7 +54,7 @@ export function RecordingCard({ r }: { r: Recording }) {
         )}
           {r.original && (
             <a
-              href={`${import.meta.env.BASE_URL}${r.original}`}
+              href={mediaUrl(r.original)}
               download={`voice-take-${r.id}-original${r.original.slice(r.original.lastIndexOf("."))}`}
               onClick={(e) => e.stopPropagation()}
             >

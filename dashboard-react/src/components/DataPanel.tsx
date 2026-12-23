@@ -2,6 +2,7 @@ import { Archive, Download, Undo2, Upload } from "lucide-react";
 import { Help } from "./Help";
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../api";
+import { isLocalMode } from "../local/install";
 import { SyncPanel } from "./SyncPanel";
 
 // Your data: export everything to a .zip, import an export (merge or
@@ -124,7 +125,8 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
         )}
       </div>
 
-      <SyncPanel onChanged={onChanged} />
+      {/* sync on the phone comes in a later phase */}
+      {!isLocalMode() && <SyncPanel onChanged={onChanged} />}
 
       <div className="dp-grid">
         <div className="dp-card has-help">
@@ -136,7 +138,15 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
             <Download size={16} aria-hidden className="inline-icon" /> Export
           </h4>
           <p>Everything, in one .zip.</p>
-          <a className="ntm-go dp-btn" href={api.exportUrl()} download>
+          <a
+            className="ntm-go dp-btn"
+            href={api.exportUrl()}
+            download
+            onClick={(e) => {
+              e.preventDefault();
+              api.saveDownload(api.exportUrl()).catch((err) => alert(String(err)));
+            }}
+          >
             Export everything
           </a>
         </div>
@@ -214,7 +224,14 @@ export function DataPanel({ onChanged, version }: { onChanged: () => void; versi
                   <td className="dp-why">{describe(b.name)}</td>
                   <td className="dp-size">{fmtBytes(b.bytes)}</td>
                   <td className="dp-acts">
-                    <a href={api.backupUrl(b.name)} download>
+                    <a
+                      href={api.backupUrl(b.name)}
+                      download
+                      onClick={(e) => {
+                        e.preventDefault();
+                        api.saveDownload(api.backupUrl(b.name), b.name).catch((err) => alert(String(err)));
+                      }}
+                    >
                       download
                     </a>
                     {confirm === b.name ? (

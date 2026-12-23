@@ -1,0 +1,77 @@
+# Builds the Voice Garden Android app (an .apk you can install on your phone)
+# on GitHub's machines, so nothing Android-related is needed on your computer.
+#
+#   • Run it any time:  GitHub → Actions → "Build Android app" → Run workflow.
+#     The .apk appears as a downloadable "artifact" on the run's page (it's
+#     zipped; unzip it on the phone or computer, then open the .apk to install —
+#     Android asks once to allow installs from that app).
+#   • Push a tag like v0.13.0 and it's attached to the drafted GitHub Release too.
+#
+# This is a debug-signed build: fine for your own phone. A Play Store release
+# needs a private signing key added as a repository secret (not set up yet).
+name: Build Android app
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard-react
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # the Capacitor tools need Node 24 or newer
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: dashboard-react/package-lock.json
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install
+        run: npm ci
+
+      # the web app in phone mode (its own local back end, no Python server),
+      # copied into the Android project
+      - name: Build the phone web app
+        run: npm run android
+
+      - name: Build the APK
+        working-directory: dashboard-react/android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Name it
+        id: apk
+        run: |
+          v=$(node -p "require('../desktop/package.json').version")
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/VoiceGarden-$v.apk"
+          echo "file=dashboard-react/out/VoiceGarden-$v.apk" >> "$GITHUB_OUTPUT"
+          echo "name=VoiceGarden-$v-android" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ steps.apk.outputs.file }}
+          if-no-files-found: error
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: ${{ steps.apk.outputs.file }}

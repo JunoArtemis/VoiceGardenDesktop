@@ -1,0 +1,14 @@
+{
+  "appId": "app.voicegarden.mobile",
+  "appName": "Voice Garden",
+  "webDir": "dist-mobile",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_voice_garden",
+      "iconColor": "#E2589D"
+    }
+  }
+}

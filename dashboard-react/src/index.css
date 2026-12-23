@@ -4219,3 +4219,33 @@ td.chg.worse {
   .td-streaks { width: 100%; justify-content: space-between; }
   .td-streak { flex: 1; min-width: 0; }
 }
+
+/* phones: the six tabs become a bottom bar (thumb reach, all visible at once) */
+@media (max-width: 560px) {
+  body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .tabbar {
+    position: fixed;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    margin: 0;
+    width: auto;
+    max-width: none;
+    overflow: visible;
+    justify-content: space-between;
+    gap: 2px;
+    border-radius: 22px;
+    z-index: 50;
+  }
+  .tabbar button {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    padding: 7px 0 6px;
+    font-size: 10.5px;
+    border-radius: 16px;
+    min-width: 0;
+  }
+  .tabbar button svg { width: 20px; height: 20px; }
+}

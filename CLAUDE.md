@@ -642,9 +642,42 @@ the top sections + which annotation file loads.
     ~720 KB, so the app builds without Rust). Needs the wasm32 target and
     wasm-bindgen-cli 0.2.130 (pinned in Cargo.toml; the versions must match).
   - `dashboard-react/src/engine/index.ts` runs it in a Web Worker: `analyzeTake`,
-    `liveFrame`, `registerFromFrames`, `resample` (Praat's). Not wired into any screen
-    yet; it is the base for the phone's local back end (Android plan, phase 3). Measured:
-    a 10 s take ~3 s and a Live frame ~19 ms in Chromium on a 2-core VM.
+    `liveFrame`, `registerFromFrames`, `resample` (Praat's). Used by the phone's local back
+    end (below). Measured: a 10 s take ~3 s and a Live frame ~19 ms in Chromium on a
+    2-core VM.
+- **Android app (v0.13.0, Android plan phase 3)** — the same React app with its own
+  back end in the page, wrapped by Capacitor 9. No Python on the phone.
+  - `dashboard-react/src/local/`: `install.ts` patches `window.fetch` so every same-origin
+    `api/…`, `recordings.json`, `audio/…`, `analysis/…` request is answered by
+    `server.ts` (a port of server.py's routes; same JSON in and out, so no component
+    knows the difference). Unhandled paths fall through to the real fetch. Local mode is
+    on in the Capacitor app, with `VITE_LOCAL=1` (`.env.mobile`, `vite --mode mobile`),
+    or `?local=1` in a browser (remembered in localStorage `vg-local`) for testing.
+  - `vfs.ts` is an IndexedDB copy of the desktop data folder's layout (same file names),
+    so `store.ts` (port of datastore.py: trash, backups, zip export/import with the same
+    merge/replace rules and id remaps) writes **the same zip format** as the desktop.
+    `decode.ts` replaces ffmpeg with WebAudio (44.1 kHz mono, 16-bit quantised like the
+    desktop's WAV path; numbers match the desktop to the printed digit). Audio is shown
+    through blob: URLs from `src/media.ts` (`mediaUrl(path)`), which falls back to the
+    plain path on the desktop.
+  - `coach.ts`: the Claude coach calls api.anthropic.com directly with the user's key
+    (`anthropic-dangerous-direct-browser-access`). Prompts are copied from
+    claude_coach.py and must be kept in step with it. The key lives at
+    `.secrets/claude-key` in IndexedDB, which is outside the export/backup folders.
+  - `native.ts` (only loaded inside the app): exports/backups go to Android's share sheet
+    (`window.voiceGardenShare`, used by `api.saveDownload`); the daily reminder is local
+    notifications for the next 7 days at `reminder_time`, rescheduled at start-up, on a
+    time change and after a routine is logged (today's is skipped once the daily is done).
+  - Not on the phone yet: sync (routes answer 404 with a message; the Sync panel is
+    hidden), offline STT (`/api/stt/status` says off), the everyday monitor.
+  - `dashboard-react/android/` is the generated Capacitor project (committed). Changes
+    made by hand: RECORD_AUDIO / MODIFY_AUDIO_SETTINGS / POST_NOTIFICATIONS in the
+    manifest, version name/code read from `desktop/package.json` in app/build.gradle,
+    launcher icons + splash from `public/favicon.svg`, `ic_stat_voice_garden` drawable.
+  - Build: `npm run android` (= `build:mobile` into `dist-mobile/` + `cap sync android`;
+    the Capacitor CLI needs Node 24+), then Gradle. `.github/workflows/build-android.yml`
+    does it all and uploads a debug-signed APK (manual run or a `v*` tag).
+  - Phones under 560 px get the tab bar as a fixed bottom bar.
 - `recordings.json` — source of truth.
 - `dashboard-react/`
   - `public/` — served data: `recordings.json`, `analysis/<id>.json`, `audio/`; **plus

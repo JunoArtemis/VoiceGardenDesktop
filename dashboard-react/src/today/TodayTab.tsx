@@ -18,6 +18,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import { desktop, type MonitorInfo } from "../desktop";
+import { isNative } from "../local/native";
 import { Help, SectionTitle } from "../components/Help";
 import { makeBaseline } from "../live/shared";
 import type { Goal, GoalMetric, LogEntry, Recording, ReferenceVoice, Settings, TargetVoice } from "../types";
@@ -531,6 +532,7 @@ function Milestones({ activity }: { activity: Activity }) {
 
 function Nudges({ settings, onSettings, apiOk }: { settings: Settings | null; onSettings: (s: Partial<Settings>) => void; apiOk: boolean }) {
   const bridge = desktop();
+  const phone = isNative();
   const [mon, setMon] = useState<MonitorInfo | null>(null);
   useEffect(() => {
     if (!bridge?.monitor) return;
@@ -551,7 +553,7 @@ function Nudges({ settings, onSettings, apiOk }: { settings: Settings | null; on
           <input
             type="time"
             value={settings?.reminder_time ?? ""}
-            disabled={!apiOk || !bridge}
+            disabled={!apiOk || !(bridge || phone)}
             onChange={(e) => onSettings({ reminder_time: e.target.value })}
             aria-label="Daily reminder time"
           />
@@ -561,7 +563,8 @@ function Nudges({ settings, onSettings, apiOk }: { settings: Settings | null; on
             </button>
           )}
         </label>
-        {!bridge && <p className="td-muted">Reminders and the monitor need the desktop app.</p>}
+        {!bridge && !phone && <p className="td-muted">Reminders and the monitor need the desktop or Android app.</p>}
+        {phone && <p className="td-muted">The everyday monitor comes to the phone in a later version.</p>}
         {bridge?.monitor && (
           <>
             <label className="td-row td-switch">

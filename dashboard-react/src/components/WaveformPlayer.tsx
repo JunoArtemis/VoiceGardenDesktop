@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { mediaUrl } from "../media";
 import WavesurferPlayer from "@wavesurfer/react";
 import type WaveSurfer from "wavesurfer.js";
 import Hover from "wavesurfer.js/dist/plugins/hover.esm.js";
@@ -83,7 +84,7 @@ export function WaveformPlayer({ src, duration, downloadName }: PlayerProps) {
 
   if (!src) return null;
   // blob:/http(s): URLs (e.g. a just-recorded clip) are used as they are
-  const url = /^(blob:|https?:|data:)/.test(src) ? src : `${import.meta.env.BASE_URL}${src}`;
+  const url = mediaUrl(src);
   const ext = /^(blob:|data:)/.test(src) ? "webm" : src.split(".").pop() || "m4a";
 
   return (

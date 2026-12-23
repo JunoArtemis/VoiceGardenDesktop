@@ -1,3 +1,4 @@
+import { mediaUrl } from "./media";
 // Shared microphone helpers (New take dialog + Mimic game).
 
 export const AUDIO_ACCEPT =
@@ -69,4 +70,5 @@ export function beep(freq = 880, ms = 120, vol = 0.18) {
   }
 }
 
-export const audioUrl = (path: string) => (/^(blob:|https?:|data:)/.test(path) ? path : `${import.meta.env.BASE_URL}${path}`);
+/** A stored file's playable URL (desktop server, or a blob: URL on the phone). */
+export const audioUrl = (path: string) => mediaUrl(path);

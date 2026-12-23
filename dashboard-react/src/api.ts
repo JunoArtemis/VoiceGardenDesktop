@@ -113,6 +113,25 @@ export const deletePassage = (id: number) =>
 export const exportUrl = () => `${base()}/export`;
 export const backupUrl = (name: string) => `${base()}/backups/${encodeURIComponent(name)}`;
 
+/** Fetch a file (an export, a backup) and save it. Works on the desktop and on the
+ *  phone, where the local server answers and there is no real download URL. */
+export async function saveDownload(url: string, fallbackName = "voice-garden-export.zip"): Promise<void> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Couldn't download (HTTP ${res.status})`);
+  const cd = res.headers.get("Content-Disposition") || "";
+  const name = /filename="?([^";]+)"?/.exec(cd)?.[1] || fallbackName;
+  const blob = await res.blob();
+  const share = (window as unknown as { voiceGardenShare?: (b: Blob, n: string) => Promise<boolean> }).voiceGardenShare;
+  if (share && (await share(blob, name))) return; // Android: the share sheet (set up by the native shell)
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
 export interface ImportResult {
   mode: "merge" | "replace";
   added_recordings: number;
