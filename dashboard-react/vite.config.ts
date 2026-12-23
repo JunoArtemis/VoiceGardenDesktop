@@ -16,6 +16,8 @@ function readVersion(): string {
   }
 }
 function readCommit(): string {
+  // VG_COMMIT: when the build runs outside the repo's own git (e.g. a copy)
+  if (process.env.VG_COMMIT) return process.env.VG_COMMIT;
   try {
     return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] })
       .toString()

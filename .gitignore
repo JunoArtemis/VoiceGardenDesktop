@@ -45,3 +45,6 @@ build/pyinstaller/
 build/pyinstaller-work/
 !desktop/build/
 models/
+
+# Android builds made by build-android.command
+dist-android/
