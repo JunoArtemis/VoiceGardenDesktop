@@ -116,6 +116,17 @@ def _rev(x) -> tuple[int, str]:
 
 
 # ------------------------------------------------------------ folder helpers ---
+def _hide_from_gallery(root: Path) -> None:
+    """An empty blobs/.nomedia: phones' gallery apps otherwise list every blobs/ab
+    folder as a photo album (the audio in them can't be previewed). Harmless elsewhere."""
+    marker = root / "blobs" / ".nomedia"
+    if not marker.exists():
+        try:
+            marker.touch()
+        except OSError:
+            pass
+
+
 def find_pool(folder: Path) -> Path | None:
     for cand in (folder, folder / POOL_SUBDIR):
         if (cand / POOL_FILE).is_file():
@@ -427,6 +438,7 @@ class SyncEngine:
         root = p if not visible else p / POOL_SUBDIR
         for sub in ("log", "blobs", "devices"):
             (root / sub).mkdir(parents=True, exist_ok=True)
+        _hide_from_gallery(root)
         name = (pool_name or "").strip()[:80] or f"{self.device_name(device_name)}'s Voice Garden"
         pool = {
             "app": APP_ID, "kind": "sync-pool", "format": SYNC_FORMAT,
@@ -594,6 +606,7 @@ class SyncEngine:
             raise SyncError("Another computer upgraded the pool to a newer format — update Voice Garden here.")
         for sub in ("log", "blobs", "devices"):
             (root / sub).mkdir(parents=True, exist_ok=True)
+        _hide_from_gallery(root)
         self.warnings = []
         # After an update, read every log again from the start: an older version skipped
         # changes it didn't understand yet (new kinds like drills or the practice log, new

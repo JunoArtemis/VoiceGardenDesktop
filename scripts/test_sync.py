@@ -218,6 +218,8 @@ def main(phones: set[str] = frozenset()) -> None:
         assert info["syncthing_folder"] and not info["has_pool"], info
         a.eng.create(str(pool_dir), "Juno's garden")
         a.sync()
+        # phones' gallery apps must not list the audio folders as albums
+        assert (Path(a.eng.state["pool_root"]) / "blobs" / ".nomedia").exists()
         info = b.eng.inspect(str(pool_dir))
         assert info["has_pool"] and info["pool"]["name"] == "Juno's garden", info
         b.eng.join(str(pool_dir))

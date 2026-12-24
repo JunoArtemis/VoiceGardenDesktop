@@ -127,6 +127,13 @@ async function readJsonAt(fs: PoolFs, path: string): Promise<Record<string, unkn
     return null;
   }
 }
+/** An empty blobs/.nomedia: the phone's gallery app otherwise lists every blobs/ab
+ *  folder as a photo album (see sync.py's _hide_from_gallery). */
+async function hideFromGallery(fs: PoolFs, sub: string) {
+  const marker = join(sub, "blobs", ".nomedia");
+  if (await fs.stat(marker).catch(() => null)) return;
+  await fs.write(marker, new Uint8Array()).catch(() => {});
+}
 async function findPool(fs: PoolFs): Promise<string | null> {
   for (const sub of ["", POOL_SUBDIR]) {
     const st = await fs.stat(join(sub, POOL_FILE)).catch(() => null);
@@ -349,6 +356,7 @@ export class SyncEngine {
     const visible = (await fs.list("")).filter((c) => !c.name.startsWith("."));
     const sub = visible.length ? POOL_SUBDIR : "";
     for (const d of ["log", "blobs", "devices"]) await fs.mkdirs(join(sub, d));
+    await hideFromGallery(fs, sub);
     const name = (poolName || "").trim().slice(0, 80) || `${this.deviceName(deviceName)}'s Voice Garden`;
     const pool = {
       app: APP_ID, kind: "sync-pool", format: SYNC_FORMAT, pool_id: hex(8), name, created: nowIso(),
@@ -525,6 +533,7 @@ export class SyncEngine {
     if ((pool.format ?? 1) > SYNC_FORMAT) throw new SyncError("Another device upgraded the pool to a newer format — update Voice Garden here.");
     const sub = st.pool_sub;
     for (const d of ["log", "blobs", "devices"]) await fs.mkdirs(join(sub, d));
+    await hideFromGallery(fs, sub);
     this.warnings = [];
     // after an update, read every log again from the start (see sync.py)
     const ver = String(this.o.appVersion());
