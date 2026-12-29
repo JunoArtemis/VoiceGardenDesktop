@@ -4058,6 +4058,13 @@ td.chg.worse {
 .tg-now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
 .tg-val { transition: color 0.2s; }
 .tg-val.in { color: #c2407f; }
+.tg-pitch { font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.tg-pitch b { color: #3f9fb0; font-weight: 700; }
+.tg-pitch em { font-style: normal; margin-left: 8px; }
+.tg-pitch.off em { color: #c2407f; font-weight: 700; }
+.tg-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--ink-soft); margin-top: 4px; }
+.tg-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.tg-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
 .tg-progress { position: relative; flex: 1; min-width: 180px; height: 22px; background: var(--lav-bg); border-radius: 999px; overflow: hidden; }
 .tg-progress span { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--pink-soft), #f08fbf); border-radius: 999px; transition: width 0.2s; }
 .tg-progress b { position: relative; display: block; text-align: center; font-size: 12.5px; line-height: 22px; color: var(--ink); }

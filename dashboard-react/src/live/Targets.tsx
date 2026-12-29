@@ -18,8 +18,8 @@ export const TARGET_DRILLS: { id: TargetDrillId; name: string; Icon: LucideIcon;
     id: "lighten",
     name: "Lighten",
     Icon: Feather,
-    how: "Hum or hold “ah” on a comfy note. Make it easier and easier, never airy, and keep the needle under the line.",
-    help: "Holding a note and letting it get less and less effortful is one of the simplest ways to train weight (Sumi's covert practice). The score is how long you stay under your target: 10 seconds total wins. Breathiness can fake a light reading, so keep the tone clear.",
+    how: "Hum or hold “ah” on one comfy note. Make it easier and easier, never airy, and keep the needle under the line without letting the note rise.",
+    help: "Holding a note and letting it get less and less effortful is one of the simplest ways to train weight (Sumi's covert practice). The score is how long you stay under your target: 10 seconds total wins. The teal line is your pitch. Time only counts while you stay within 2 semitones of the note you started on, because going higher makes any voice read lighter without changing the weight itself. Breathiness can fake a light reading too, so keep the tone clear.",
   },
   {
     id: "slide",
@@ -33,14 +33,14 @@ export const TARGET_DRILLS: { id: TargetDrillId; name: string; Icon: LucideIcon;
     name: "Steps",
     Icon: Signal,
     how: "Hold one vowel (“ee” or “ih”) on one pitch. After a short calibration, brighten in small steps, pausing on each rung. Don't slide, and don't change pitch.",
-    help: "Resonance stepping from Sumi's wiki. Each rung is about 4% brighter (higher F2) than your starting point, and lights up after you hold it for a moment. The classic mistakes are changing pitch (you'll get a warning) and going buzzy or overbright. When you reach the top, tone it back to a balanced spot.",
+    help: "Resonance stepping from Sumi's wiki. Each rung is about 4% brighter (higher F2) than your starting point, and lights up after you hold it for a moment. The classic mistakes are changing pitch and going buzzy or overbright. The teal line is your pitch: keep it inside the band around the note you calibrated on (you'll get a warning if it leaves). When you reach the top, tone it back to a balanced spot.",
   },
   {
     id: "bright",
     name: "Bright",
     Icon: SunMedium,
     how: "Talk or read for a minute. Keep your resonance above the line, so the dot stays in the pink.",
-    help: "Your resonance (F2, over the last 3 seconds of voice) against your target while you actually speak. Different vowels move F2 a lot, so it's the average that matters. Smile slightly, tongue forward, voice toward the front.",
+    help: "Your resonance (F2, over the last 3 seconds of voice) against your target while you actually speak. Different vowels move F2 a lot, so it's the average that matters. The teal line is your pitch: if resonance only climbs when pitch does, you're brightening with pitch rather than with the mouth and tongue. Smile slightly, tongue forward, voice toward the front.",
   },
 ];
 
@@ -53,6 +53,9 @@ const trimmed = (xs: number[]) => {
   return m.reduce((a, b) => a + b, 0) / m.length;
 };
 const semis = (a: number, b: number) => 12 * Math.log2(a / b);
+/** semitones either side of "your note" that still count as holding it */
+const PITCH_BAND = 2;
+export const PITCH_COLOR = "#3f9fb0";
 
 /** Trimmed mean of a field over the last `secs` of voiced snapshots (null if too few). */
 function window_(e: LiveEngine, field: "f2" | "h1a3c" | "f0", secs: number, minN = 3, from = -Infinity): number | null {
@@ -78,9 +81,12 @@ function Trace({
   better,
   rungs,
   lit = 0,
+  pitchRef = null,
 }: {
   engine: LiveEngine | null;
   lit?: number;
+  /** the note to hold (Hz): drawn as a band of ±PITCH_BAND semitones */
+  pitchRef?: number | null;
   field: "h1a3c" | "f2";
   from: number;
   target: number | null;
@@ -99,7 +105,8 @@ function Trace({
       const lo = refs.length ? Math.min(...refs) - pad : field === "f2" ? 1100 : 0;
       const hi = refs.length ? Math.max(...refs) + pad : field === "f2" ? 2200 : 20;
       const padL = 46;
-      const x = (t: number) => padL + ((t - start) / (end - start)) * (w - padL - 8);
+      const padR = 46; // the pitch axis
+      const x = (t: number) => padL + ((t - start) / (end - start)) * (w - padL - padR);
       const y = (v: number) => h - 8 - ((v - lo) / (hi - lo || 1)) * (h - 16);
       g.font = "11px ui-rounded, system-ui, sans-serif";
       g.textBaseline = "middle";
@@ -109,21 +116,58 @@ function Trace({
         g.strokeStyle = COLORS.grid;
         g.beginPath();
         g.moveTo(padL, y(v));
-        g.lineTo(w - 8, y(v));
+        g.lineTo(w - padR, y(v));
         g.stroke();
         g.fillText(`${field === "f2" ? Math.round(v) : v.toFixed(1)}`, 4, y(v));
       }
       g.fillText(unit, 4, 10);
+
+      // second axis: pitch (log scale, at least 8 semitones tall so a steady note looks steady)
+      const ppts = engine.snaps.filter((s) => s.t >= Math.max(start, from) && s.voiced && s.f0);
+      const pref = [...ppts.map((s) => s.f0 as number), ...(pitchRef ? [pitchRef * 2 ** (-PITCH_BAND / 12), pitchRef * 2 ** (PITCH_BAND / 12)] : [])];
+      let plo = pref.length ? Math.min(...pref) : 160;
+      let phi = pref.length ? Math.max(...pref) : 260;
+      if (semis(phi, plo) < 8) {
+        const mid = Math.sqrt(plo * phi);
+        plo = mid * 2 ** (-4 / 12);
+        phi = mid * 2 ** (4 / 12);
+      }
+      plo *= 2 ** (-1 / 12);
+      phi *= 2 ** (1 / 12);
+      const py = (f: number) => h - 8 - (Math.log2(f / plo) / Math.log2(phi / plo)) * (h - 16);
+      g.fillStyle = PITCH_COLOR;
+      g.textAlign = "right";
+      for (const k of [0.15, 0.5, 0.85]) {
+        const f = plo * (phi / plo) ** k;
+        g.fillText(`${Math.round(f)}`, w - 4, py(f));
+      }
+      g.fillText("Hz", w - 4, 10);
+      g.textAlign = "left";
+      if (pitchRef) {
+        g.fillStyle = "rgba(63,159,176,0.13)";
+        const top = py(pitchRef * 2 ** (PITCH_BAND / 12));
+        g.fillRect(padL, top, w - padL - padR, py(pitchRef * 2 ** (-PITCH_BAND / 12)) - top);
+        g.setLineDash([3, 4]);
+        g.strokeStyle = "rgba(63,159,176,0.7)";
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(padL, py(pitchRef));
+        g.lineTo(w - padR, py(pitchRef));
+        g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = PITCH_COLOR;
+        g.fillText("your note", padL + 4, top - 7);
+      }
       if (target != null) {
         g.fillStyle = "rgba(255,182,213,0.25)";
-        if (better === "below") g.fillRect(padL, y(target), w - padL - 8, h - 8 - y(target));
-        else g.fillRect(padL, 8, w - padL - 8, y(target) - 8);
+        if (better === "below") g.fillRect(padL, y(target), w - padL - padR, h - 8 - y(target));
+        else g.fillRect(padL, 8, w - padL - padR, y(target) - 8);
         g.setLineDash([6, 4]);
         g.strokeStyle = COLORS.women;
         g.lineWidth = 1.5;
         g.beginPath();
         g.moveTo(padL, y(target));
-        g.lineTo(w - 8, y(target));
+        g.lineTo(w - padR, y(target));
         g.stroke();
         g.setLineDash([]);
       }
@@ -132,13 +176,32 @@ function Trace({
         g.lineWidth = 1;
         g.beginPath();
         g.moveTo(padL, y(r));
-        g.lineTo(w - 40, y(r));
+        g.lineTo(w - padR - 36, y(r));
         g.stroke();
         g.fillStyle = i < lit ? "#e2589d" : COLORS.soft;
         g.textAlign = "right";
-        g.fillText(`+${Math.round((RUNGS[i] - 1) * 100)}%`, w - 6, y(r));
+        g.fillText(`+${Math.round((RUNGS[i] - 1) * 100)}%`, w - padR - 4, y(r));
         g.textAlign = "left";
       });
+      // pitch: a thinner smoothed line under the main one
+      g.strokeStyle = PITCH_COLOR;
+      g.lineWidth = 2;
+      g.lineJoin = "round";
+      g.beginPath();
+      {
+        let firstP = true;
+        let prevP = -Infinity;
+        for (const s of ppts) {
+          const win = ppts.filter((q) => q.t > s.t - 1.5 && q.t <= s.t).map((q) => q.f0 as number);
+          if (win.length < 3) continue;
+          const v = trimmed(win);
+          if (firstP || s.t - prevP > 0.9) g.moveTo(x(s.t), py(v));
+          else g.lineTo(x(s.t), py(v));
+          firstP = false;
+          prevP = s.t;
+        }
+      }
+      g.stroke();
       // raw readings as faint dots, a 1.5 s smoothed line on top
       g.fillStyle = "rgba(226,88,157,0.25)";
       for (const s of pts) {
@@ -165,9 +228,17 @@ function Trace({
       g.stroke();
     },
     engine ? engine.subscribe.bind(engine) : null,
-    [engine, field, from, target, better, rungs?.join(","), lit],
+    [engine, field, from, target, better, rungs?.join(","), lit, pitchRef],
   );
-  return <canvas ref={ref} className="lv-canvas lv-target-trace" aria-label={field === "f2" ? "Resonance over time" : "Weight over time"} />;
+  return (
+    <>
+      <canvas ref={ref} className="lv-canvas lv-target-trace" aria-label={field === "f2" ? "Resonance and pitch over time" : "Weight and pitch over time"} />
+      <div className="tg-legend" aria-hidden>
+        <span><i style={{ background: COLORS.live }} />{field === "f2" ? "resonance (left)" : "weight (left)"}</span>
+        <span><i style={{ background: PITCH_COLOR }} />pitch (right){pitchRef ? " · band = your note" : ""}</span>
+      </div>
+    </>
+  );
 }
 
 export function TargetDrill({
@@ -193,7 +264,7 @@ export function TargetDrill({
   const [from, setFrom] = useState(0);
   const [result, setResult] = useState<TargetResult | null>(null);
   const [, tick] = useState(0);
-  const st = useRef({ inZone: 0, voiced: 0, held: 0, lit: 0, baseF2: 0, basePitch: 0, best: NaN, warn: false, startWall: 0, lastVoice: 0 });
+  const st = useRef({ inZone: 0, voiced: 0, held: 0, lit: 0, baseF2: 0, basePitch: 0, best: NaN, warn: false, offPitch: 0, startWall: 0, lastVoice: 0 });
   const loop = useRef(0);
   useEffect(() => () => window.clearInterval(loop.current), []);
   useEffect(() => {
@@ -219,11 +290,20 @@ export function TargetDrill({
         ok,
         headline: ok ? "Light and steady. Nice." : `${S.inZone.toFixed(1)} s under the line`,
         lines: [
-          `lightest ${isFinite(S.best) ? S.best.toFixed(1) : "—"} dB (target ${target.toFixed(1)})`,
+          `lightest ${isFinite(S.best) ? S.best.toFixed(1) : "—"} dB on your note (target ${target.toFixed(1)})`,
+          ...(S.offPitch >= 0.5
+            ? [`${S.offPitch.toFixed(1)} s were light only because the note moved, so they didn't count. Stay on your note and ease the effort instead.`]
+            : []),
           ...(ok ? [] : ["Ease off a little more each breath. Lighter, not airier."]),
         ],
         dur_s: dur,
-        data: { in_zone_s: Math.round(S.inZone * 10) / 10, lightest_db: isFinite(S.best) ? Math.round(S.best * 10) / 10 : null, target_db: target },
+        data: {
+          in_zone_s: Math.round(S.inZone * 10) / 10,
+          lightest_db: isFinite(S.best) ? Math.round(S.best * 10) / 10 : null,
+          target_db: target,
+          base_pitch: S.basePitch ? Math.round(S.basePitch) : null,
+          off_pitch_s: Math.round(S.offPitch * 10) / 10,
+        },
       };
     } else if (id === "slide") {
       const pts = eng.snaps.filter((s) => s.t >= t0 && s.voiced && s.h1a3c != null && s.f0);
@@ -291,7 +371,7 @@ export function TargetDrill({
     setResult(null);
     const t0 = eng.latestT;
     setFrom(t0);
-    st.current = { inZone: 0, voiced: 0, held: 0, lit: 0, baseF2: 0, basePitch: 0, best: NaN, warn: false, startWall: performance.now(), lastVoice: t0 };
+    st.current = { inZone: 0, voiced: 0, held: 0, lit: 0, baseF2: 0, basePitch: 0, best: NaN, warn: false, offPitch: 0, startWall: performance.now(), lastVoice: t0 };
     setPhase(id === "steps" ? "calibrate" : "run");
     let calibrating = id === "steps";
     let calStart = t0;
@@ -305,9 +385,18 @@ export function TargetDrill({
       const elapsed = (performance.now() - S.startWall) / 1000;
       if (id === "lighten") {
         const w = window_(eng, "h1a3c", 1.5, 3, t0);
+        const p = window_(eng, "f0", 1, 3, t0);
+        if (voicedNow) S.voiced += dt;
+        // your note = the first 1.5 s you hold; lighter only counts on that note
+        if (!S.basePitch && S.voiced >= 1.5) S.basePitch = window_(eng, "f0", 1.5, 5, t0) ?? 0;
+        const onNote = !S.basePitch || p == null || Math.abs(semis(p, S.basePitch)) <= PITCH_BAND;
+        if (!onNote) S.warn = true;
         if (voicedNow && w != null) {
-          S.best = isFinite(S.best) ? Math.min(S.best, w) : w;
-          if (w <= target) S.inZone += dt;
+          if (onNote) S.best = isFinite(S.best) ? Math.min(S.best, w) : w;
+          if (w <= target) {
+            if (onNote) S.inZone += dt;
+            else S.offPitch += dt;
+          }
         }
         if (S.inZone >= 10 || elapsed > 45) finish(eng, t0);
       } else if (id === "slide") {
@@ -360,6 +449,9 @@ export function TargetDrill({
   const inZone = liveVal != null && (better === "below" ? liveVal <= target : liveVal >= target);
   const rungs = id === "steps" && S.baseF2 ? RUNGS.map((k) => S.baseF2 * k) : undefined;
   const fmt = (v: number | null) => (v == null ? "—" : field === "f2" ? `${Math.round(v)} Hz` : `${v.toFixed(1)} dB`);
+  const livePitch = engine ? window_(engine, "f0", 1, 3, from) : null;
+  const pitchRef = (id === "steps" || id === "lighten") && phase === "run" && S.basePitch ? S.basePitch : null;
+  const offNote = pitchRef != null && livePitch != null && Math.abs(semis(livePitch, pitchRef)) > PITCH_BAND;
 
   return (
     <div className="lv-card has-help lv-stage">
@@ -394,6 +486,18 @@ export function TargetDrill({
           {phase === "calibrate" ? "listening…" : fmt(liveVal)}{" "}
           <span>{field === "h1a3c" ? "weight · lower = lighter" : "resonance (F2)"}</span>
         </div>
+        <div className={`tg-pitch${offNote ? " off" : ""}`}>
+          pitch <b>{livePitch == null ? "—" : `${Math.round(livePitch)} Hz`}</b>
+          {pitchRef != null && (
+            <em>
+              {offNote
+                ? livePitch! > pitchRef
+                  ? `↑ ${semis(livePitch!, pitchRef).toFixed(1)} st · back down to your note`
+                  : `↓ ${(-semis(livePitch!, pitchRef)).toFixed(1)} st · back up to your note`
+                : `on your note (${Math.round(pitchRef)} Hz)`}
+            </em>
+          )}
+        </div>
         {phase === "run" && id === "lighten" && (
           <div className="tg-progress" aria-label="Seconds under the line">
             <span style={{ width: `${Math.min(100, (S.inZone / 10) * 100)}%` }} />
@@ -418,7 +522,16 @@ export function TargetDrill({
         )}
       </div>
 
-      <Trace engine={engine} field={field} from={phase === "idle" && !result ? (engine?.latestT ?? 0) - 12 : from} target={id === "steps" ? null : target} better={better} rungs={rungs} lit={S.lit} />
+      <Trace
+        engine={engine}
+        field={field}
+        from={phase === "idle" && !result ? (engine?.latestT ?? 0) - 12 : from}
+        target={id === "steps" ? null : target}
+        better={better}
+        rungs={rungs}
+        lit={S.lit}
+        pitchRef={pitchRef ?? (phase === "idle" && result && (id === "steps" || id === "lighten") && S.basePitch ? S.basePitch : null)}
+      />
 
       <div className="lv-acts">
         {phase === "idle" ? (
